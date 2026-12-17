@@ -158,7 +158,7 @@ pub fn terminalWidth(io: std.Io, file: std.Io.File, environ: ?*const std.process
         const status = try get.operate(io, file);
         if (status != .SUCCESS or get.Data.dwWindowSize.X <= 0) return null;
         return @intCast(get.Data.dwWindowSize.X);
-    } else if (@hasDecl(std.posix, "T") and @hasDecl(std.posix.T, "IOCGWINSZ")) {
+    } else if (@hasDecl(std.posix, "T") and std.posix.T != void and @hasDecl(std.posix.T, "IOCGWINSZ")) {
         var size: std.posix.winsize = .{ .row = 0, .col = 0, .xpixel = 0, .ypixel = 0 };
         const result = try io.operate(.{ .device_io_control = .{ .file = file, .code = std.posix.T.IOCGWINSZ, .arg = &size } });
         if (result.device_io_control < 0 or size.col == 0) return null;
