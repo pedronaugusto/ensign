@@ -6,12 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-20
+
 ### Changed
 
 - Development on preflight 0.23.1, the workflow generated for it; `site` in ci/preflight.json says what the package
   is in a release's `site.json`.
 - Development on preflight 0.21.1, the workflow generated for it. The consumer check no longer lists its packages by
   hand (`.packages`, gone in preflight 0.21): its build reads what a fetch of the package brings from its manifest.
+- Pins aegis 0.5.1 and xenoglyph 0.6.3.
+- Development on shakedown 0.8.0, a release, where it pinned shakedown at b99b768: preflight
+  0.23.1's release run refuses a pin that is not a tag.
 
 ## [0.4.1] - 2026-11-30
 
