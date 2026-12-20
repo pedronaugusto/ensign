@@ -111,7 +111,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     });
     // A project that depends on ensign by path, with no packages to fetch:
     // the build a consumer gets.
-    tools.preflight.addConsumerCheck(b, p, .{ .package = "ensign", .program = p.path("ci/consumer.zig"), .modules = &.{"ensign"}, .packages = &.{ p.dependency("xenoglyph", .{ .target = target, .optimize = optimize }), p.dependency("aegis", .{ .target = target, .optimize = optimize }) } });
+    tools.preflight.addConsumerCheck(b, p, .{ .package = "ensign", .program = p.path("ci/consumer.zig"), .modules = &.{"ensign"} });
 }
 
 /// Each rejected declaration and how its compile error ends.
