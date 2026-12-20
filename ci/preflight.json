@@ -1,4 +1,5 @@
 {
+  "site": {"description": "Command-line argument parsing for Zig, generated at compile time from a declaration", "category": "command line", "license": "MIT"},
   "policy": "family",
   "sources": [
     "src"
