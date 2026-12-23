@@ -97,7 +97,9 @@ pub const Section = struct {
 
 /// A flag the parser answers itself: `--help` or `--version`.
 pub const Flag = struct {
+    /// A letter or digit, then letters, digits, `-`, `_`, `.` or `+`.
     long: []const u8,
+    /// `-x`: an ASCII letter or digit, or `?`.
     short: ?u8 = null,
 };
 

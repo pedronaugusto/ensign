@@ -120,7 +120,9 @@ fn kinds(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!void {
     try bash.writeAll(w, "function __ensign_<id>_kind\n    switch $argv[1]\n", name);
     for (nodes) |node| for (node.entries) |e| {
         try w.writeAll("        case");
-        for (e.spellings) |spelling| try w.print(" '{s}:{s}'", .{ node.path, spelling });
+        // A `?` in a pattern is any character, even quoted: `-?`, only ever a
+        // flag, is left out, and a spelling not named here takes no value.
+        for (e.spellings) |spelling| if (std.mem.findScalar(u8, spelling, '?') == null) try w.print(" '{s}:{s}'", .{ node.path, spelling });
         try w.print("\n            echo {s}\n", .{tree.kindName(e.kind)});
     };
     try w.writeAll("    end\nend\n");
@@ -147,7 +149,7 @@ fn lines(node: Node, w: *Writer, name: []const u8) Writer.Error!void {
         if (e.offered.len == 0) continue;
         try start(w, name, node.path);
         for (e.offered) |spelling| {
-            if (std.mem.startsWith(u8, spelling, "--")) try w.print(" -l {s}", .{spelling[2..]}) else try w.print(" -s {s}", .{spelling[1..]});
+            if (std.mem.startsWith(u8, spelling, "--")) try w.print(" -l {s}", .{spelling[2..]}) else try w.print(" -s '{s}'", .{spelling[1..]});
         }
         try argument(w, e.kind, e.values, name, node.path, e.spellings[0]);
         try description(w, e.help);

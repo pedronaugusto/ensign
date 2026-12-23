@@ -275,8 +275,12 @@ fn validate(comptime i: Info) void {
     var longs: []const []const u8 = &.{};
     var shorts: []const u8 = &.{};
     for (builtins(i)) |f| {
+        checkName(i.T, f.long, "flag");
         longs = longs ++ .{f.long};
-        if (f.short) |c| shorts = shorts ++ .{c};
+        if (f.short) |c| {
+            if (!std.ascii.isAlphanumeric(c) and c != '?') @compileError("ensign: " ++ where ++ ": the short name of --" ++ f.long ++ " is an ASCII letter, a digit or '?'");
+            shorts = shorts ++ .{c};
+        }
     }
     for (i.options) |o| {
         for (.{o.long} ++ o.aliases) |name| {

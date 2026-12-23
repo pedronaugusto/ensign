@@ -9,10 +9,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Breaking
 
 - A subcommand flag whose `--no-` form is a global option above it, a subcommand option spelled like the `--no-` form of a global flag, and an option spelled like the `--no-` form of a flag's alias do not compile: the command line could name only one of the two.
+- The help and version flags are checked as option names are: a `long` with a character a shell cannot hold, or a `short` that is no ASCII letter, digit or `?`, does not compile.
 
 ### Fixed
 
 - A required group that is also in `conflicts` takes exactly one of its options whatever gives them: two given by the environment, or one given and one implied, are `Conflict`, where both were set.
+- The fish script quotes a short option and takes `-?` as a flag alone: a help flag spelled `-?` stopped fish before 4 from reading its line, and matched every short option.
 
 ## [0.4.2] - 2026-12-20
 

@@ -158,6 +158,31 @@ test "a program name a script cannot hold is refused" {
     try std.testing.expectError(error.InvalidName, ensign.writeCompletion(Tool, .zsh, &w, "a'b"));
 }
 
+/// Its help flag is `-?`, a wildcard where a shell reads it unquoted.
+const Quiz = struct {
+    level: ?Shade = null,
+    pub const spec: ensign.Spec(@This()) = .{ .help = .{ .long = "usage", .short = '?' }, .options = .{ .level = .{ .short = 'l' } } };
+};
+
+const quiz_cases = [_]shells.Case{
+    .{ .line = "quiz --u", .want = "--usage" },
+    .{ .line = "quiz -? -l ", .want = "dark light" },
+};
+
+test "a help flag spelled -? is a flag in every shell" {
+    var w: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer w.deinit();
+    try ensign.writeCompletion(Quiz, .fish, &w.writer, "quiz");
+    try std.testing.expect(std.mem.find(u8, w.written(), " -l usage -s '?'") != null);
+    try std.testing.expect(std.mem.find(u8, w.written(), "case ':--usage'\n") != null);
+    inline for (.{ .bash, .zsh, .fish, .powershell }) |shell| {
+        shells.check(Quiz, shell, "quiz", &quiz_cases) catch |err| switch (err) {
+            error.SkipZigTest => {},
+            else => return err,
+        };
+    }
+}
+
 /// No subcommands and no enum values: the lookups that would hold them are empty.
 const Flat = struct {
     out: ?[]const u8 = null,
