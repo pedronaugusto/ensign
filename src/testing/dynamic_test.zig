@@ -133,8 +133,13 @@ test "fish asks the program" {
     try shells.checkWith(Dyn, .fish, "dyn", &cases, program);
 }
 
-test "PowerShell asks the program" {
-    try shells.checkWith(Dyn, .powershell, "dyn", &cases, program);
+test "PowerShell asks the program, an empty word included where it passes none" {
+    // Legacy passes arguments as PowerShell before 7.3 does.
+    const legacy = cases ++ [_]shells.Case{
+        .{ .line = "dyn checkout --branch ", .want = "key=1:checkout:--branch+checkout+--branch+ main maint", .before = "$global:PSNativeCommandArgumentPassing = 'Legacy'" },
+        .{ .line = "dyn checkout --branch ma", .want = "main maint" },
+    };
+    try shells.checkWith(Dyn, .powershell, "dyn", &legacy, program);
 }
 
 /// Answers with candidates a shell reads as more than one word, or more than

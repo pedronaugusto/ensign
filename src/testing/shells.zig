@@ -16,6 +16,8 @@ pub const Case = struct {
     /// The words bash hands over, when it splits the line at more than spaces
     /// or a quote holds one together.
     words: ?[]const []const u8 = null,
+    /// A line of the driver's own before the case, in PowerShell.
+    before: ?[]const u8 = null,
 };
 
 pub const Shell = ensign.Shell;
@@ -181,6 +183,7 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
                 \\
             );
             for (cases) |case| if (case.only == null or case.only == shell) {
+                if (case.before) |line| try w.print("{s}\n", .{line});
                 try w.writeAll("t '");
                 try w.writeAll(case.line);
                 try w.writeAll("'\n");

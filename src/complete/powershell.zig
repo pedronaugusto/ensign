@@ -76,8 +76,11 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\            'command' { foreach ($c in @(Get-Command -CommandType Application -ErrorAction SilentlyContinue)) { Add-EnsignResult $c.Name 'Command' '' } }
         \\            'program' {
         \\                $rest = @($words | Select-Object -Skip 1)
+        \\                # Before 7.3, and in its Legacy mode still, PowerShell drops an empty argument unless it is quoted.
+        \\                $passing = [string](Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue)
+        \\                $typed = if ($cur -ceq '' -and ($passing -eq '' -or $passing -eq 'Legacy')) { '""' } else { $cur }
         \\                $env:ENSIGN_COMPLETE = "1:$valueKey"
-        \\                try { $lines = @(& $words[0] @rest $cur 2>$null) } finally { Remove-Item Env:\ENSIGN_COMPLETE -ErrorAction SilentlyContinue }
+        \\                try { $lines = @(& $words[0] @rest $typed 2>$null) } finally { Remove-Item Env:\ENSIGN_COMPLETE -ErrorAction SilentlyContinue }
         \\                foreach ($line in $lines) {
         \\                    $parts = ([string]$line).Split([char]9, 2)
         \\                    Add-EnsignResult $parts[0] 'ParameterValue' $(if ($parts.Count -gt 1) { $parts[1] } else { '' })
