@@ -94,3 +94,14 @@ test "conflicts: the command line refuses both, and silences the environment" {
     const w = try support.parsedWith(T, &.{}, .{ .environ = &environ });
     try std.testing.expect(w.quiet and !w.loud);
 }
+
+test "render refuses two options of one conflict group" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var environ = try support.environ(&.{ .{ "APP_TOKEN", "t" }, .{ "APP_QUIET", "1" }, .{ "APP_LOUD", "1" } });
+    defer environ.deinit();
+    // The environment may give both, which no command line does.
+    const v = try support.parsedWith(T, &.{}, .{ .environ = &environ });
+    try std.testing.expect(v.quiet and v.loud);
+    try std.testing.expectError(error.Unrepresentable, ensign.render(T, arena.allocator(), v));
+}

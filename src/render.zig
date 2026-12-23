@@ -10,7 +10,8 @@ pub const RenderError = error{
     /// The value holds what no command line gives: a count below its
     /// default, a null or empty list where the default is not, a list item
     /// holding its delimiter, a positional after one that is null or empty,
-    /// or an option a relation needs given that holds null, zero or nothing.
+    /// two options of one conflict group away from their defaults, or an
+    /// option a relation needs given that holds null, zero or nothing.
     Unrepresentable,
     OutOfMemory,
 };
@@ -36,6 +37,7 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
         written[n] = out.items.len != before;
     }
     try relations(T, arena, out, v, &written);
+    try conflicts(T, &written);
     var dashed = false;
     // A positional left out leaves out every one after it: parsing fills them in order.
     var ended = false;
@@ -131,6 +133,22 @@ fn relations(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8)
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// That no two options of one conflict group were written: the command line
+/// takes one.
+fn conflicts(comptime T: type, written: []const bool) error{Unrepresentable}!void {
+    const i = comptime model.info(T);
+    const s = comptime i.specOf();
+    inline for (s.conflicts) |group| {
+        var any = false;
+        inline for (group) |f| {
+            if (written[comptime at(i, @tagName(f))]) {
+                if (any) return error.Unrepresentable;
+                any = true;
             }
         }
     }

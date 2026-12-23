@@ -20,6 +20,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `render` writes a false flag that has no `--no-` form as `--name=false`, which parses to it, where it was `Unrepresentable`.
 - `render` refuses a list item of any type whose text holds the list's delimiter, as it refused text alone.
 - `render` refuses positionals that parse to other values: an empty list or a null where the default is another, and one after a positional that is null or empty, unless it is at its default and can be left out.
+- `render` refuses a value with two options of one conflict group away from their defaults, which no command line gives: it wrote both, and parsing them was a `Conflict`.
 
 ## [0.4.2] - 2026-12-20
 
