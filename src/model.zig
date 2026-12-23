@@ -289,8 +289,9 @@ fn validate(comptime i: Info) void {
         }
     }
     for (i.options) |o| {
-        if (o.kind != .flag or !o.meta.negatable) continue;
-        for (longs) |seen| if (std.mem.eql(u8, seen, "no-" ++ o.long)) @compileError("ensign: " ++ where ++ ": --no-" ++ o.long ++ " is both an option and the negation of --" ++ o.long);
+        for (negations(o)) |name| for (longs) |seen| {
+            if (std.mem.eql(u8, seen, name)) @compileError("ensign: " ++ where ++ ": --" ++ name ++ " is both an option and the negation of --" ++ name["no-".len..]);
+        };
     }
     var optional_seen = false;
     for (i.positionals, 0..) |p, n| {
@@ -356,6 +357,14 @@ fn optionNamed(comptime i: Info, comptime f: anytype, comptime relation: []const
     @compileError("ensign: " ++ @typeName(i.T) ++ ": " ++ relation ++ " name options, and " ++ name ++ " is none");
 }
 
+/// The names that set `o` false: `no-` before each of a negatable flag's.
+fn negations(comptime o: Opt) []const []const u8 {
+    if (o.kind != .flag or !o.meta.negatable) return &.{};
+    var out: []const []const u8 = &.{};
+    for (.{o.long} ++ o.aliases) |name| out = out ++ .{"no-" ++ name};
+    return out;
+}
+
 /// The flags the parser answers for this command.
 pub fn builtins(comptime i: Info) []const spec.Flag {
     return comptime blk: {
@@ -368,7 +377,8 @@ pub fn builtins(comptime i: Info) []const spec.Flag {
     };
 }
 
-/// Whether an option of a command below clashes with a global one above.
+/// Whether an option of a command below, or a flag's negation, clashes with
+/// a global one above or its negation.
 pub fn checkBelow(comptime above: Info, comptime below: Info) void {
     comptime {
         @setEvalBranchQuota(text.branch_quota);
@@ -376,11 +386,17 @@ pub fn checkBelow(comptime above: Info, comptime below: Info) void {
             for (.{g.long} ++ g.aliases) |a| for (.{o.long} ++ o.aliases) |b| {
                 if (std.mem.eql(u8, a, b)) @compileError("ensign: " ++ @typeName(below.T) ++ ": --" ++ b ++ " hides the global option of " ++ @typeName(above.T));
             };
+            for (.{g.long} ++ g.aliases) |a| for (negations(o)) |b| {
+                if (std.mem.eql(u8, a, b)) @compileError("ensign: " ++ @typeName(below.T) ++ ": --" ++ b ++ ", the negation of --" ++ b["no-".len..] ++ ", hides the global option of " ++ @typeName(above.T));
+            };
+            for (negations(g)) |a| for (.{o.long} ++ o.aliases) |b| {
+                if (std.mem.eql(u8, a, b)) @compileError("ensign: " ++ @typeName(below.T) ++ ": --" ++ b ++ " hides the negation of the global option --" ++ a["no-".len..] ++ " of " ++ @typeName(above.T));
+            };
             if (g.short != null and g.short == o.short) @compileError("ensign: " ++ @typeName(below.T) ++ ": -" ++ .{g.short.?} ++ " hides the global option of " ++ @typeName(above.T));
         };
         // The flags the command below answers itself are its names too.
         for (above.globals()) |g| for (builtins(below)) |f| {
-            for (.{g.long} ++ g.aliases) |a| {
+            for (.{g.long} ++ g.aliases ++ negations(g)) |a| {
                 if (std.mem.eql(u8, a, f.long)) @compileError("ensign: " ++ @typeName(below.T) ++ ": its --" ++ f.long ++ " flag hides the global option of " ++ @typeName(above.T));
             }
             if (g.short != null and g.short == f.short) @compileError("ensign: " ++ @typeName(below.T) ++ ": its -" ++ .{g.short.?} ++ " flag hides the global option of " ++ @typeName(above.T));

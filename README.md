@@ -241,10 +241,10 @@ relation needs even at its default.
 
 A declaration that cannot be parsed unambiguously does not compile: two
 options with one name, a list positional before another, positionals beside
-subcommands, a subcommand option that hides a global one above it, a boolean
-without a default, a name a shell cannot hold, a type no argument spells, a
-non-exhaustive enum. The
-error names the field and what to change.
+subcommands, a subcommand option that hides a global one above it, or its
+`--no-` form, a boolean without a default, a name a shell cannot hold, a type
+no argument spells, a non-exhaustive enum. The error names the field and what
+to change.
 
 Each command is a type the compiler builds. Long names and subcommands are
 looked up in tables built at compile time: a few names are compared in turn,

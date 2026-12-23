@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Breaking
+
+- A subcommand flag whose `--no-` form is a global option above it, a subcommand option spelled like the `--no-` form of a global flag, and an option spelled like the `--no-` form of a flag's alias do not compile: the command line could name only one of the two.
+
 ### Fixed
 
 - A required group that is also in `conflicts` takes exactly one of its options whatever gives them: two given by the environment, or one given and one implied, are `Conflict`, where both were set.
