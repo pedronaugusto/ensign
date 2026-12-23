@@ -178,6 +178,20 @@ test "a type that reads itself, written as a command line, parses back to itself
     try shake.check(std.testing.allocator, {}, roundTrip, .{ .cases = 2000 });
 }
 
+test "render refuses a list item whose text holds the delimiter" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const Peers = struct {
+        peers: []const Address = &.{},
+        pub const spec: ensign.Spec(@This()) = .{ .options = .{ .peers = .{ .delimiter = ':' } } };
+    };
+    try std.testing.expectError(error.Unrepresentable, ensign.render(Peers, arena.allocator(), .{ .peers = &.{.{ .octets = .{ 10, 0, 0, 1 }, .port = 8080 }} }));
+    // Another delimiter leaves the same text whole.
+    const args = try ensign.render(Serve, arena.allocator(), .{ .peers = &.{.{ .octets = .{ 10, 0, 0, 1 }, .port = 8080 }} });
+    try std.testing.expectEqual(@as(usize, 1), args.len);
+    try std.testing.expectEqualStrings("--peers=10.0.0.1:8080", args[0]);
+}
+
 fn arbitrary(_: void, c: *shake.Case) !void {
     const bytes = try shake.gen.string(c.source, c.gpa, .{ .kind = .bytes, .max_len = 24 });
     var diagnostic: ensign.Diagnostic = .{};

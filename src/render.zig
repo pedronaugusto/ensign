@@ -46,7 +46,6 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
             try out.appendSlice(arena, field);
         } else if (p.kind == .list) {
             for (field) |item| {
-                if (splits(p, item)) return error.Unrepresentable;
                 try positional(p, arena, out, item, &dashed);
             }
         } else if (p.optional) {
@@ -155,7 +154,6 @@ fn forced(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u
         .list => {
             if (field.len == 0) return error.Unrepresentable;
             for (field) |item| {
-                if (splits(o, item)) return error.Unrepresentable;
                 try out.append(arena, try joined(o, arena, item));
             }
         },
@@ -190,36 +188,31 @@ fn option(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u
             if (!o.required and equal(o.Field, field, d.?)) return;
             if (field.len == 0) return error.Unrepresentable;
             for (field) |item| {
-                if (splits(o, item)) return error.Unrepresentable;
                 try out.append(arena, try joined(o, arena, item));
             }
         },
     }
 }
 
-/// Whether a list item holds its option's delimiter, so that parsing it
-/// back would make several.
-fn splits(comptime o: model.Opt, item: o.Value) bool {
-    const d = o.meta.delimiter orelse return false;
-    if (@typeInfo(o.Value) != .pointer) return false;
-    return std.mem.findScalar(u8, item, d) != null;
-}
-
-fn joined(comptime o: model.Opt, arena: Allocator, item: o.Value) Allocator.Error![]const u8 {
-    var w: std.Io.Writer.Allocating = .init(arena);
-    errdefer w.deinit();
-    w.writer.writeAll("--" ++ o.long ++ "=") catch return error.OutOfMemory;
-    value.write(o.Value, &w.writer, item) catch return error.OutOfMemory;
-    return w.toOwnedSlice();
-}
-
-fn positional(comptime p: model.Opt, arena: Allocator, out: *std.ArrayList([]const u8), item: p.Value, dashed: *bool) Allocator.Error!void {
-    const bytes = if (@typeInfo(p.Value) == .pointer) item else blk: {
+/// The text of one value of `o`. A list item's holds no delimiter: parsing
+/// it back would make several.
+fn textOf(comptime o: model.Opt, arena: Allocator, item: o.Value) RenderError![]const u8 {
+    const bytes = if (@typeInfo(o.Value) == .pointer) item else blk: {
         var w: std.Io.Writer.Allocating = .init(arena);
         errdefer w.deinit();
-        value.write(p.Value, &w.writer, item) catch return error.OutOfMemory;
+        value.write(o.Value, &w.writer, item) catch return error.OutOfMemory;
         break :blk try w.toOwnedSlice();
     };
+    if (o.meta.delimiter) |d| if (std.mem.findScalar(u8, bytes, d) != null) return error.Unrepresentable;
+    return bytes;
+}
+
+fn joined(comptime o: model.Opt, arena: Allocator, item: o.Value) RenderError![]const u8 {
+    return std.mem.concat(arena, u8, &.{ "--" ++ o.long ++ "=", try textOf(o, arena, item) });
+}
+
+fn positional(comptime p: model.Opt, arena: Allocator, out: *std.ArrayList([]const u8), item: p.Value, dashed: *bool) RenderError!void {
+    const bytes = try textOf(p, arena, item);
     if (!dashed.* and bytes.len > 1 and bytes[0] == '-') {
         try out.append(arena, "--");
         dashed.* = true;
