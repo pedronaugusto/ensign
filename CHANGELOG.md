@@ -28,6 +28,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The completion scripts take a negative number for a positional where the parser does, so what follows `tool -5` completes as the next one.
 - The completion scripts run a program typed under `~/`: bash, zsh and fish ran the path with its `~`, which no file has, and offered nothing.
 - The fish script completes the value of an option spelled `-n`, `-e`, `-s` or `-E`, which its `echo` took for its own.
+- The PowerShell script doubles the typographic single quotes in help text, which PowerShell ends a string at: one in any help line kept the whole script from loading.
 
 ## [0.4.2] - 2026-12-20
 

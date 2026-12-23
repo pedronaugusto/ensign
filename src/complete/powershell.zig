@@ -188,10 +188,18 @@ fn pair(w: *Writer, text: []const u8, help: []const u8, first: bool) Writer.Erro
     try quoted(w, help);
 }
 
+/// `s` in single quotes. PowerShell reads U+2018 to U+201B as it reads `'`,
+/// so each is doubled as `'` is.
 fn quoted(w: *Writer, s: []const u8) Writer.Error!void {
     try w.writeByte('\'');
-    for (s) |c| {
-        if (c == '\'') try w.writeAll("''") else try w.writeByte(c);
+    var rest = s;
+    while (rest.len != 0) {
+        const typographic = rest.len >= 3 and rest[0] == 0xe2 and rest[1] == 0x80 and rest[2] >= 0x98 and rest[2] <= 0x9b;
+        const len: usize = if (typographic) 3 else 1;
+        const one = rest[0..len];
+        try w.writeAll(one);
+        if (typographic or one[0] == '\'') try w.writeAll(one);
+        rest = rest[one.len..];
     }
     try w.writeByte('\'');
 }

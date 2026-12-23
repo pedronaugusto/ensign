@@ -258,6 +258,23 @@ test "an option spelled -n or -e completes its value in every shell" {
     }
 }
 
+/// Help with each quote PowerShell ends a string at.
+const Ask = struct {
+    yes: bool = false,
+    pub const spec: ensign.Spec(@This()) = .{ .options = .{ .yes = .{ .help = "Don\u{2019}t \u{2018}ask\u{201b} \u{201a}it's fine" } } };
+};
+
+test "a PowerShell string holds every single quote doubled" {
+    var w: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer w.deinit();
+    try ensign.writeCompletion(Ask, .powershell, &w.writer, "ask");
+    try std.testing.expect(std.mem.find(u8, w.written(), "'Don\u{2019}\u{2019}t \u{2018}\u{2018}ask\u{201b}\u{201b} \u{201a}\u{201a}it''s fine'") != null);
+}
+
+test "PowerShell reads help that holds typographic quotes" {
+    try shells.check(Ask, .powershell, "ask", &.{.{ .line = "ask --y", .want = "--yes" }});
+}
+
 /// No subcommands and no enum values: the lookups that would hold them are empty.
 const Flat = struct {
     out: ?[]const u8 = null,
