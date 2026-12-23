@@ -23,9 +23,11 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\}
         \\# Asks the program: the words before the one completed, unquoted.
         \\_ensign_<id>_ask() {
-        \\    local line v d
+        \\    local line v d ensign_program="${(Q)words[1]}"
+        \\    # A `~` stands for the home directory, as where it was typed.
+        \\    [[ ${words[1]} == "~/"* ]] && ensign_program="$HOME/${ensign_program[3,-1]}"
         \\    local -a ensign_values
-        \\    for line in "${(@f)$(ENSIGN_COMPLETE="1:$1" ${(Q)words[1]} "${(@Q)words[2,CURRENT-1]}" "$value" 2>/dev/null)}"; do
+        \\    for line in "${(@f)$(ENSIGN_COMPLETE="1:$1" "$ensign_program" "${(@Q)words[2,CURRENT-1]}" "$value" 2>/dev/null)}"; do
         \\        [[ -z $line ]] && continue
         \\        v="${line%%$'\t'*}"
         \\        d=

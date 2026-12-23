@@ -96,6 +96,10 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\    if string match -q -- '--*=*' $cur
         \\        set cur (string replace -r '^[^=]*=' '' -- $cur)
         \\    end
+        \\    # The tokens are as typed: a `~` stands for the home directory.
+        \\    if string match -q -- '~/*' $tokens[1]
+        \\        set tokens[1] $HOME(string sub -s 2 -- $tokens[1])
+        \\    end
         \\    env ENSIGN_COMPLETE="1:$argv[1]" $tokens $cur 2>/dev/null
         \\end
         \\function __ensign_<id>_pending_ask

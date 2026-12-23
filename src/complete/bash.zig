@@ -101,7 +101,10 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\    done
         \\    j=0
         \\    while [ $j -lt $n ]; do
-        \\        _ensign_<id>_plain "${ensign_words[j]}"
+        \\        word="${ensign_words[j]}"
+        \\        _ensign_<id>_plain "$word"
+        \\        # The program is run by this word: a `~` stands for the home directory, as where it was typed.
+        \\        if [ $j -eq 0 ] && [[ "$word" == "~/"* ]]; then REPLY="$HOME/${REPLY:2}"; fi
         \\        ensign_words[j]="$REPLY"
         \\        j=$((j + 1))
         \\    done

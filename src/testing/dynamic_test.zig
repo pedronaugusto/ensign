@@ -157,6 +157,16 @@ test "bash inserts what the program answers as one word" {
     }, spaced_program);
 }
 
+test "the program is found under the home directory" {
+    // The scratch directory is the home, and holds `bin/dyn`.
+    inline for (.{ .bash, .zsh, .fish }) |shell| {
+        shells.checkWith(Dyn, shell, "dyn", &.{.{ .line = "~/bin/dyn checkout --branch ma", .want = "main maint" }}, program) catch |err| switch (err) {
+            error.SkipZigTest => {},
+            else => return err,
+        };
+    }
+}
+
 test "bash asks the program with whole words" {
     try shells.checkWith(Dyn, .bash, "dyn", &.{
         .{ .line = "dyn checkout --ref a:b x ", .words = &.{ "dyn", "checkout", "--ref", "a", ":", "b", "x", "" }, .want = "key=1:checkout:#1+checkout+--ref+a:b+x+ main maint" },

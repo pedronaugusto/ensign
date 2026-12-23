@@ -26,6 +26,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The bash script quotes what it inserts: a candidate of the program's, a path or a command that holds a space, a `;` or a `$` is one word with that text, and a word typed with quotes completes. File names are quoted where bash has no `compopt` too.
 - The bash script takes a word that holds a `:`, or any character bash splits words at, as one: `--ref main:build` is an option and its value, and `repo:ta` completes to `repo:tag`.
 - The completion scripts take a negative number for a positional where the parser does, so what follows `tool -5` completes as the next one.
+- The completion scripts run a program typed under `~/`: bash, zsh and fish ran the path with its `~`, which no file has, and offered nothing.
 
 ## [0.4.2] - 2026-12-20
 
