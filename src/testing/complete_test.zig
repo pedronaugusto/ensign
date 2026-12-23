@@ -233,10 +233,13 @@ const Digits = struct {
 test "a negative number is a positional in every shell, unless a digit is an option" {
     inline for (.{ .bash, .zsh, .fish, .powershell }) |shell| {
         shells.check(Scale, shell, "scale", &scale_cases) catch |err| switch (err) {
-            error.SkipZigTest => continue,
+            error.SkipZigTest => {},
             else => return err,
         };
-        try shells.check(Digits, shell, "digits", &.{.{ .line = "digits -5 ", .want = "dark light" }});
+        shells.check(Digits, shell, "digits", &.{.{ .line = "digits -5 ", .want = "dark light" }}) catch |err| switch (err) {
+            error.SkipZigTest => {},
+            else => return err,
+        };
     }
 }
 
