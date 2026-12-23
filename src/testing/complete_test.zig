@@ -150,6 +150,15 @@ test "scripts name the program and keep hidden options out of offers" {
     }
 }
 
+test "the bash and zsh scripts register the function for the program" {
+    const bash = try script(.bash);
+    defer std.testing.allocator.free(bash);
+    try std.testing.expect(std.mem.endsWith(u8, bash, "\ncomplete -F _ensign_my_tool_v2 my-tool.v2\n"));
+    const zsh = try script(.zsh);
+    defer std.testing.allocator.free(zsh);
+    try std.testing.expect(std.mem.endsWith(u8, zsh, "    compdef _ensign_my_tool_v2 my-tool.v2\nfi\n"));
+}
+
 test "a program name a script cannot hold is refused" {
     var buffer: [16]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buffer);

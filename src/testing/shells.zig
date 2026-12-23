@@ -130,16 +130,17 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
         },
         .zsh => {
             try w.print(
-                \\compdef() {{ : }}
+                \\compdef() {{ ensign_compdef="$*" }}
                 \\_describe() {{ local item; for item in "${{(@P)4}}"; do item=${{item//\\:/$'\x01'}}; item=${{item%%:*}}; item=${{item//$'\x01'/:}}; [[ $item == ${{ensign_cur}}* ]] && ensign_out+=("$ensign_iprefix$item"); done }}
                 \\compadd() {{ [[ $1 == -- ]] && shift; local v; for v in "$@"; do [[ $v == ${{ensign_cur}}* ]] && ensign_out+=("$ensign_iprefix$v"); done }}
                 \\_files() {{ local f; for f in ${{ensign_cur}}*(N); do [[ $1 == -/ && ! -d $f ]] && continue; ensign_out+=("$f"); done }}
                 \\_command_names() {{ [[ -n $PATH ]] && ensign_out+=('<commands>') }}
                 \\compset() {{ if [[ $1 == -P ]]; then ensign_iprefix="${{ensign_cur%%=*}}="; ensign_cur="${{ensign_cur#*=}}"; fi }}
                 \\source ./script
+                \\[[ $ensign_compdef == "_ensign_{s} {s}" ]] || print -ru2 -- "compdef was given '$ensign_compdef'"
                 \\t() {{ words=("$@"); CURRENT=$#words; ensign_cur="${{words[CURRENT]}}"; ensign_iprefix=; ensign_out=(); _ensign_{s}; print -r -- "${{(j: :)${{(@o)ensign_out}}}}" }}
                 \\
-            , .{name});
+            , .{ name, name, name });
             for (cases) |case| if (case.only == null or case.only == shell) try words(w, "t", case.line, '\'');
         },
         .fish => {

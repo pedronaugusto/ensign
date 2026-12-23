@@ -89,7 +89,7 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\else
         \\    compdef _ensign_<id>
     , name);
-    try w.print("{s}\nfi\n", .{name});
+    try w.print(" {s}\nfi\n", .{name});
 }
 
 /// `_ensign_<name>_described`: fills `ensign_items` with `spelling:help`.
