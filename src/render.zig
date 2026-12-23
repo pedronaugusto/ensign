@@ -19,9 +19,12 @@ pub const RenderError = error{
 /// The arguments, after the program's name, that parse to `v`: each option
 /// whose value is not its default as `--long=value`, flags as `--long` or
 /// `--no-long` (`--long=false` where the flag has no negation), then the
-/// subcommand, or the positionals after `--` when one starts with `-`. An option the declaration's relations need is
-/// written even at its default. Everything is allocated in `arena`; text is
-/// copied only when joined to an option's name.
+/// subcommand, or the positionals after `--` when one starts with `-`. An
+/// option the declaration's relations need is written even at its default,
+/// and so is one that reads a variable, which the child process may inherit;
+/// a null, an empty list or a count at its default has no spelling, and is
+/// left to the variable. Everything is allocated in `arena`; text is copied
+/// only when joined to an option's name.
 pub fn render(comptime T: type, arena: Allocator, v: T) RenderError![]const []const u8 {
     var out: std.ArrayList([]const u8) = .empty;
     try command(T, arena, &out, v);
@@ -38,6 +41,7 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
     }
     try relations(T, arena, out, v, &written);
     try conflicts(T, &written);
+    try environment(T, arena, out, v, &written);
     var dashed = false;
     // A positional left out leaves out every one after it: parsing fills them in order.
     var ended = false;
@@ -152,6 +156,40 @@ fn conflicts(comptime T: type, written: []const bool) error{Unrepresentable}!voi
             }
         }
     }
+}
+
+/// Writes each option that reads a variable and is at its default, so that
+/// a child that inherits the variable keeps the value. Left to the variable
+/// are a null, an empty list and a count, which have no spelling, and an
+/// option that cannot be given beside what is written: one that conflicts
+/// with it, whose variable the parser drops, or one that needs an option that
+/// holds nothing.
+fn environment(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), v: T, written: *[model.info(T).options.len]bool) error{OutOfMemory}!void {
+    const i = comptime model.info(T);
+    inline for (i.options, 0..) |o, n| {
+        if (o.meta.env != null) {
+            if (!written[n]) {
+                const len = out.items.len;
+                const before = written.*;
+                given(T, n, arena, out, v, written) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    error.Unrepresentable => {
+                        out.shrinkRetainingCapacity(len);
+                        written.* = before;
+                    },
+                };
+            }
+        }
+    }
+}
+
+/// Writes option `n`, with what the relations then need.
+fn given(comptime T: type, comptime n: usize, arena: Allocator, out: *std.ArrayList([]const u8), v: T, written: []bool) RenderError!void {
+    const o = comptime model.info(T).options[n];
+    try forced(o, arena, out, @field(v, o.field));
+    written[n] = true;
+    try relations(T, arena, out, v, written);
+    try conflicts(T, written);
 }
 
 /// The position of `field` among the options of `i`.

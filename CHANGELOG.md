@@ -21,6 +21,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `render` refuses a list item of any type whose text holds the list's delimiter, as it refused text alone.
 - `render` refuses positionals that parse to other values: an empty list or a null where the default is another, and one after a positional that is null or empty, unless it is at its default and can be left out.
 - `render` refuses a value with two options of one conflict group away from their defaults, which no command line gives: it wrote both, and parsing them was a `Conflict`.
+- `render` writes an option that reads a variable even at its default, so that a child process that inherits the variable keeps the value. A null, an empty list and a count at its default have no spelling, and are left to the variable.
 
 ## [0.4.2] - 2026-12-20
 

@@ -237,7 +237,9 @@ in turn. The command line wins over the environment, the environment over an
 implied value, and that over the default. Help shows `[requires: --cert]` and
 `[implies: --color=never, --no-progress]` beside the option, and a required
 group on the usage line as `<--token|--password>`; `render` writes what a
-relation needs even at its default.
+relation needs even at its default, and an option with `env` too, so that a
+child process that inherits the variable keeps the value (a null, an empty list
+or a count at its default has no spelling, and is left to the variable).
 
 A declaration that cannot be parsed unambiguously does not compile: two
 options with one name, a list positional before another, positionals beside

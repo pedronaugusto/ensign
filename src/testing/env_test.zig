@@ -95,6 +95,52 @@ test "conflicts: the command line refuses both, and silences the environment" {
     try std.testing.expect(w.quiet and !w.loud);
 }
 
+test "what render writes parses back to the value whatever the environment holds" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var environ = try support.environ(&(all ++ [_][2][]const u8{ .{ "APP_QUIET", "1" }, .{ "APP_LOUD", "1" } }));
+    defer environ.deinit();
+    for ([_]T{
+        .{ .token = "mine", .verbose = 1, .command = .{ .run = .{} } },
+        .{ .token = "mine", .verbose = 1, .loud = true, .jobs = 4, .color = .never },
+        .{ .token = "mine", .verbose = 1, .quiet = true, .fast = true, .paths = &.{ "x", "y" } },
+    }) |want| {
+        const args = try ensign.render(T, arena.allocator(), want);
+        const got = try support.parsedWith(T, args, .{ .environ = &environ });
+        defer ensign.free(T, std.testing.allocator, &got);
+        try std.testing.expectEqual(want.jobs, got.jobs);
+        try std.testing.expectEqual(want.color, got.color);
+        try std.testing.expectEqual(want.fast, got.fast);
+        try std.testing.expectEqual(want.verbose, got.verbose);
+        try std.testing.expectEqual(want.paths.len, got.paths.len);
+        for (want.paths, got.paths) |w, g| try std.testing.expectEqualStrings(w, g);
+        try std.testing.expectEqualStrings(want.token, got.token);
+        try std.testing.expectEqual(want.quiet, got.quiet);
+        try std.testing.expectEqual(want.loud, got.loud);
+        try std.testing.expectEqual(want.command, got.command);
+    }
+}
+
+test "render leaves an option without a spelling, or one that lacks what it needs, to its variable" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const Tls = struct {
+        tls: bool = false,
+        cert: ?[]const u8 = null,
+        level: u8 = 0,
+        pub const spec: ensign.Spec(@This()) = .{
+            .options = .{ .tls = .{ .env = "TLS" }, .cert = .{ .env = "TLS_CERT" }, .level = .{ .env = "LEVEL", .count = true } },
+            .requires = &.{.{ .option = .tls, .needs = &.{.cert} }},
+        };
+    };
+    const bare = try ensign.render(Tls, arena.allocator(), .{});
+    try std.testing.expectEqual(@as(usize, 0), bare.len);
+    const args = try ensign.render(Tls, arena.allocator(), .{ .cert = "c" });
+    try std.testing.expectEqual(@as(usize, 2), args.len);
+    try std.testing.expectEqualStrings("--cert=c", args[0]);
+    try std.testing.expectEqualStrings("--tls=false", args[1]);
+}
+
 test "render refuses two options of one conflict group" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
