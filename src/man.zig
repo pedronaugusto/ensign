@@ -303,12 +303,14 @@ fn roff(comptime bytes: []const u8) []const u8 {
     }
 }
 
-/// Writes text inside a line: `\` as `\e`, `-` as `\-` so that it stays a
-/// hyphen-minus a reader can search and copy, and glue as an unbreakable
-/// space. UTF-8 passes as it is.
+/// Writes text inside a line, a macro's arguments included: `\` as `\e`, `"`
+/// as `\(dq` so that no macro takes it for the quotes of an argument, `-` as
+/// `\-` so that it stays a hyphen-minus a reader can search and copy, and glue
+/// as an unbreakable space. UTF-8 passes as it is.
 fn escaped(w: *Writer, bytes: []const u8) Writer.Error!void {
     for (bytes) |c| switch (c) {
         '\\' => try w.writeAll("\\e"),
+        '"' => try w.writeAll("\\(dq"),
         '-' => try w.writeAll("\\-"),
         text.glue[0] => try w.writeAll("\\ "),
         else => try w.writeByte(c),
@@ -342,10 +344,7 @@ fn sectionName(w: *Writer, heading: []const u8) Writer.Error!void {
 }
 
 fn upper(w: *Writer, bytes: []const u8) Writer.Error!void {
-    for (bytes) |c| switch (c) {
-        '"' => try w.writeAll("\\(dq"),
-        else => try escaped(w, &.{std.ascii.toUpper(c)}),
-    };
+    for (bytes) |c| try escaped(w, &.{std.ascii.toUpper(c)});
 }
 
 /// Text in fill mode: a line break as `.br`, an empty line as `.sp`, and a
@@ -388,13 +387,17 @@ fn body(w: *Writer, bytes: []const u8) Writer.Error!void {
 /// The bytes `escaped` writes for `bytes`.
 fn escapedLen(bytes: []const u8) usize {
     var n: usize = 0;
-    for (bytes) |c| n += if (c == '\\' or c == '-' or c == text.glue[0]) 2 else 1;
+    for (bytes) |c| n += switch (c) {
+        '\\', '-', text.glue[0] => 2,
+        '"' => 4,
+        else => 1,
+    };
     return n;
 }
 
 test "roff escapes" {
     var buffer: [128]u8 = undefined;
     var w: Writer = .fixed(&buffer);
-    try body(&w, ".hidden\n'quoted\n\nback\\slash -x " ++ text.glue ++ "y");
-    try std.testing.expectEqualStrings("\\&.hidden\n.br\n\\&'quoted\n.sp\nback\\eslash \\-x \\ y\n", w.buffered());
+    try body(&w, ".hidden\n'quoted\n\nback\\slash -x " ++ text.glue ++ "y \"z\"");
+    try std.testing.expectEqualStrings("\\&.hidden\n.br\n\\&'quoted\n.sp\nback\\eslash \\-x \\ y \\(dqz\\(dq\n", w.buffered());
 }

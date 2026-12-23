@@ -126,6 +126,17 @@ test "the root's page names its commands, sections, version and the pages below"
     try std.testing.expectError(error.UnknownCommand, page(&.{"nothing"}, &buffer));
 }
 
+test "a quote in an example stays in the page" {
+    const Commit = struct {
+        message: []const u8 = "",
+        pub const spec: ensign.Spec(@This()) = .{ .name = "commit", .examples = &.{.{ .command = "commit --message \"first draft\"" }} };
+    };
+    var buffer: [2048]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buffer);
+    try ensign.writeManPage(Commit, &w, .{ .date = "2026-10-25", .manual = "User Commands" });
+    try std.testing.expect(std.mem.find(u8, w.buffered(), "\n.B commit \\-\\-message \\(dqfirst draft\\(dq\n") != null);
+}
+
 test "every command is listed, the root first" {
     const all = ensign.commands(Tool);
     try std.testing.expectEqual(2, all.len);

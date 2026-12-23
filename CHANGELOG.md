@@ -15,6 +15,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A required group that is also in `conflicts` takes exactly one of its options whatever gives them: two given by the environment, or one given and one implied, are `Conflict`, where both were set.
 - The fish script quotes a short option and takes `-?` as a flag alone: a help flag spelled `-?` stopped fish before 4 from reading its line, and matched every short option.
+- A manual page keeps the double quotes of an example, a program's name and a variable's: they were written as a macro's arguments, whose quotes roff removes.
 
 ## [0.4.2] - 2026-12-20
 
