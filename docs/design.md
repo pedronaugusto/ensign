@@ -44,10 +44,10 @@ of any package reads itself the same way with an `ensign_value` literal, nothing
 
 One walk over the arguments, each option's code its own comptime branch. `Frame.finish` settles a command in this
 order, each step reading what the last settled: lists, `conflicts`, the environment, `implies` (to a fixed point, so
-an implied option implies in turn), `requires`, `required_groups`, required options, positionals. Given means the
-command line or the environment; the command line wins over the environment, the environment over an implied value,
-and that over the default (an implied value is a conditional default). A missing need is `MissingOption` with the
-problem `required_by` or `missing_one`, so `Error` keeps its set.
+an implied option implies in turn), `requires`, `required_groups` (exactly one given where the group also conflicts),
+required options, positionals. Given means the command line or the environment; the command line wins over the
+environment, the environment over an implied value, and that over the default (an implied value is a conditional
+default). A missing need is `MissingOption` with the problem `required_by` or `missing_one`, so `Error` keeps its set.
 
 ## Completion
 

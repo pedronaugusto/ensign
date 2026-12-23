@@ -230,7 +230,7 @@ Three more relations are declared beside `conflicts`. `requires` says an
 option needs others: with `.requires = &.{.{ .option = .key, .needs =
 &.{.cert} }}`, `--key` without `--cert` is refused with `'--key' needs '--cert
 <CERT>'`. A `required_groups` entry needs at least one of its options (and,
-also in `conflicts`, exactly one). `implies` sets values when an option is
+also in `conflicts`, exactly one, whatever gives it). `implies` sets values when an option is
 given: `.{ .option = .ci, .sets = .{ .color = .never, .progress = false } }`.
 Given means the command line or the environment, and an implied option implies
 in turn. The command line wins over the environment, the environment over an

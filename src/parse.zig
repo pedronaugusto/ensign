@@ -38,7 +38,8 @@ pub const Error = error{
     MissingArgument,
     /// A required subcommand is missing.
     MissingCommand,
-    /// Two options of one conflict group were given.
+    /// Two options of one conflict group were given on the command line, or
+    /// two of a required group that takes exactly one were given at all.
     Conflict,
     OutOfMemory,
 };
@@ -651,16 +652,32 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         }
 
         fn conflicts(self: *Self, st: *State) Error!void {
-            inline for (s.conflicts) |group| {
-                var first: ?[]const u8 = null;
-                inline for (group) |f| {
-                    const o = info.options[comptime indexOf(@tagName(f))];
-                    if (self.seen.isSet(o.index)) {
-                        if (first) |other| return st.fail(error.Conflict, .{ .problem = .conflict, .option = other, .other = "--" ++ o.long });
-                        first = "--" ++ o.long;
-                    }
+            inline for (s.conflicts) |group| try atMostOne(st, group, self.seen);
+        }
+
+        /// That `set` holds no two options of `group`.
+        fn atMostOne(st: *State, comptime group: anytype, set: std.bit_set.Static(n_options)) Error!void {
+            var first: ?[]const u8 = null;
+            inline for (group) |f| {
+                const o = info.options[comptime indexOf(@tagName(f))];
+                if (set.isSet(o.index)) {
+                    if (first) |other| return st.fail(error.Conflict, .{ .problem = .conflict, .option = other, .other = "--" ++ o.long });
+                    first = "--" ++ o.long;
                 }
             }
+        }
+
+        /// Whether one conflict group holds every option of the required
+        /// `group`, which then takes exactly one.
+        fn exclusive(comptime group: anytype) bool {
+            @setEvalBranchQuota(text.branch_quota);
+            for (s.conflicts) |conflict| {
+                const held = for (group) |f| {
+                    if (std.mem.findScalar(@TypeOf(f), conflict, f) == null) break false;
+                } else true;
+                if (held) return true;
+            }
+            return false;
         }
 
         /// Sets what the options given imply, where neither the command line
@@ -689,7 +706,8 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         }
 
         /// That each option given has what it requires, and each required
-        /// group one of its options.
+        /// group one of its options, or exactly one where they conflict,
+        /// whatever gave them.
         fn relations(self: *Self, st: *State) Error!void {
             inline for (s.requires) |r| {
                 const subject = info.options[comptime indexOf(@tagName(r.option))];
@@ -705,6 +723,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                     break :blk false;
                 };
                 if (!any) return st.fail(error.MissingOption, .{ .problem = .missing_one, .expected = comptime groupList(group) });
+                if (comptime exclusive(group)) try atMostOne(st, group, self.given);
             }
         }
 

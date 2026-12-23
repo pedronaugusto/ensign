@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- A required group that is also in `conflicts` takes exactly one of its options whatever gives them: two given by the environment, or one given and one implied, are `Conflict`, where both were set.
+
 ## [0.4.2] - 2026-12-20
 
 ### Changed

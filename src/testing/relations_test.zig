@@ -28,6 +28,8 @@ const Serve = struct {
             .cert = .{ .value_name = "PATH", .env = "SERVE_CERT" },
             .ci = .{ .help = "Run as CI does" },
             .color = .{ .env = "SERVE_COLOR" },
+            .token = .{ .env = "SERVE_TOKEN" },
+            .password = .{ .env = "SERVE_PASSWORD" },
             .quiet = .{ .short = 'q' },
         },
         .requires = &.{.{ .option = .key, .needs = &.{ .cert, .ca } }},
@@ -59,6 +61,29 @@ test "a required group takes one of its options, and with a conflict exactly one
     try support.fails(Serve, &.{}, error.MissingOption, "serve: missing one of '--token', '--password'");
     _ = try support.parsed(Serve, &.{"--password=p"});
     try support.fails(Serve, &.{ "--token=t", "--password=p" }, error.Conflict, "serve: '--token' cannot be used with '--password'");
+}
+
+test "a required group that conflicts takes exactly one, from the environment and implied values too" {
+    var env = try support.environ(&.{ .{ "SERVE_TOKEN", "t" }, .{ "SERVE_PASSWORD", "p" } });
+    defer env.deinit();
+    try support.failsWith(Serve, &.{}, .{ .environ = &env }, error.Conflict, "serve: '--token' cannot be used with '--password'");
+    // The command line gives one, and the other's variable is dropped.
+    const v = try support.parsedWith(Serve, &.{"--password=mine"}, .{ .environ = &env });
+    try std.testing.expectEqualStrings("mine", v.password.?);
+    try std.testing.expectEqual(null, v.token);
+    const Login = struct {
+        token: ?[]const u8 = null,
+        password: ?[]const u8 = null,
+        guest: bool = false,
+        pub const spec: ensign.Spec(@This()) = .{
+            .required_groups = &.{&.{ .token, .password }},
+            .conflicts = &.{&.{ .token, .password }},
+            .implies = &.{.{ .option = .guest, .sets = .{ .token = "guest" } }},
+        };
+    };
+    const guest = try support.parsed(Login, &.{"--guest"});
+    try std.testing.expectEqualStrings("guest", guest.token.?);
+    try support.fails(Login, &.{ "--guest", "--password=p" }, error.Conflict, "program: '--token' cannot be used with '--password'");
 }
 
 test "an option implies values, below the command line and the environment" {

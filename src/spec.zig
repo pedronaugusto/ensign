@@ -129,7 +129,8 @@ pub fn Spec(comptime T: type) type {
         /// line or the environment, each of `needs` must be given too.
         requires: []const Requires(T) = &.{},
         /// Groups of options of which the command line or the environment
-        /// must give at least one. A group also in `conflicts` takes exactly one.
+        /// must give at least one. A group also in `conflicts` takes exactly
+        /// one, whether the command line, the environment or `implies` gives it.
         required_groups: []const []const Field(T) = &.{},
         /// Values an option sets when it is given: each field of `sets` that
         /// is not null, unless the command line or the environment gives that
