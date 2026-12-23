@@ -8,17 +8,17 @@ const Allocator = std.mem.Allocator;
 
 pub const RenderError = error{
     /// The value holds what no command line gives: a count below its
-    /// default, a flag false that cannot be negated, a null or empty list
-    /// where the default is not, a list item holding its delimiter, or an
-    /// option a relation needs given that holds null, zero or nothing.
+    /// default, a null or empty list where the default is not, a list item
+    /// holding its delimiter, or an option a relation needs given that holds
+    /// null, zero or nothing.
     Unrepresentable,
     OutOfMemory,
 };
 
 /// The arguments, after the program's name, that parse to `v`: each option
 /// whose value is not its default as `--long=value`, flags as `--long` or
-/// `--no-long`, then the subcommand, or the positionals after `--` when
-/// one starts with `-`. An option the declaration's relations need is
+/// `--no-long` (`--long=false` where the flag has no negation), then the
+/// subcommand, or the positionals after `--` when one starts with `-`. An option the declaration's relations need is
 /// written even at its default. Everything is allocated in `arena`; text is
 /// copied only when joined to an option's name.
 pub fn render(comptime T: type, arena: Allocator, v: T) RenderError![]const []const u8 {
@@ -171,8 +171,7 @@ fn option(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u
             if (now == was) return;
             const set = now orelse return error.Unrepresentable;
             if (set) return out.append(arena, "--" ++ o.long);
-            if (!o.meta.negatable) return error.Unrepresentable;
-            return out.append(arena, "--no-" ++ o.long);
+            return out.append(arena, if (o.meta.negatable) "--no-" ++ o.long else "--" ++ o.long ++ "=false");
         },
         .count => {
             const base = d.?;

@@ -149,7 +149,10 @@ test "render writes a value back, and refuses what no command line gives" {
         pub const spec: ensign.Spec(@This()) = .{ .options = .{ .level = .{ .count = true }, .strict = .{ .negatable = false } } };
     };
     try std.testing.expectError(error.Unrepresentable, ensign.render(Counted, a, .{ .level = 1 }));
-    try std.testing.expectError(error.Unrepresentable, ensign.render(Counted, a, .{ .strict = false }));
+    const lax = try ensign.render(Counted, a, .{ .strict = false });
+    try std.testing.expectEqual(@as(usize, 1), lax.len);
+    try std.testing.expectEqualStrings("--strict=false", lax[0]);
+    try std.testing.expect(!(try support.parsed(Counted, lax)).strict);
     const Path = struct {
         path: ?[]const u8 = "here",
     };
