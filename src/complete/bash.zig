@@ -65,10 +65,11 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\        if [[ "$v" == "$value"* ]]; then _ensign_<id>_add "$lead$v"; fi
         \\    done < <(ENSIGN_COMPLETE="1:$1" "${ensign_words[@]}" "$value" 2>/dev/null)
         \\}
-        \\# The word `$1` unquoted in REPLY; a quote it leaves open in `quote`, and what is before that in `open`.
+        \\# The word `$1` unquoted in REPLY; a quote it leaves open in `quote`, and what is before that in `open`;
+        \\# what ends at its last unquoted character of COMP_WORDBREAKS in `cut`.
         \\_ensign_<id>_plain() {
         \\    local c i=0
-        \\    REPLY= quote= open=
+        \\    REPLY= quote= open= cut=
         \\    while [ $i -lt ${#1} ]; do
         \\        c="${1:i:1}"
         \\        i=$((i + 1))
@@ -77,25 +78,21 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\            \"\\) case "${1:i:1}" in \\|\"|\$|\`) c="${1:i:1}"; i=$((i + 1)) ;; esac ;;
         \\            \"|\') quote="$c"; open="$REPLY"; c= ;;
         \\            \"\"|\'\') quote=; c= ;;
+        \\            ?) case "${COMP_WORDBREAKS-}" in *"$c"*) cut="$REPLY$c" ;; esac ;;
         \\        esac
         \\        REPLY="$REPLY$c"
         \\    done
         \\}
         \\_ensign_<id>() {
-        \\    local IFS=$' \t\n' line="$COMP_LINE" word cur value head= lead= quote= open= opt= path= pending= done=0 count=0 i=1 j=0 n=0 k REPLY
+        \\    local IFS=$' \t\n' line="$COMP_LINE" word cur value head= lead= quote= open= cut= opt= path= pending= done=0 count=0 i=1 j=0 n=0 k REPLY
         \\    local -a ensign_words
-        \\    # bash splits words at `=`, `:` and `@` too: what stands together on the line is one word.
-        \\    # Readline completes the last piece alone, or what follows it when it only separates.
+        \\    # From version 4 bash splits words at `=`, `:` and `@` too: what stands together on the line is one word.
         \\    while [ $j -le $COMP_CWORD ]; do
         \\        word="${COMP_WORDS[j]}"
         \\        k="${line%%[![:space:]]*}"
         \\        line=${line#"$k"}
         \\        line=${line#"$word"}
         \\        if [ $j -gt 0 ] && [ -n "$k" ]; then n=$((n + 1)); fi
-        \\        if [ $j -eq $COMP_CWORD ]; then
-        \\            head="${ensign_words[n]-}"
-        \\            case "$word" in ''|*[!@:=]*) ;; *) head="$head$word" ;; esac
-        \\        fi
         \\        ensign_words[n]="${ensign_words[n]-}$word"
         \\        j=$((j + 1))
         \\    done
@@ -108,11 +105,10 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\        ensign_words[j]="$REPLY"
         \\        j=$((j + 1))
         \\    done
-        \\    _ensign_<id>_plain "$head"
-        \\    head="$REPLY"
         \\    _ensign_<id>_plain "${ensign_words[n]}"
         \\    cur="$REPLY"
-        \\    if [ -n "$quote" ]; then head="$open"; fi
+        \\    # Readline completes what follows an open quote or the last word break, in bash 3.2 too, which splits at no `=`.
+        \\    if [ -n "$quote" ]; then head="$open"; else head="$cut"; fi
         \\    # The program and the words before the one completed.
         \\    unset "ensign_words[n]"
         \\    while [ $i -lt $n ]; do

@@ -159,6 +159,8 @@ test "bash inserts what the program answers as one word" {
         // Readline puts the reply in place of what follows the last `:`.
         .{ .line = "dyn checkout --branch repo:", .words = &.{ "dyn", "checkout", "--branch", "repo", ":" }, .want = "a\\ b tag" },
         .{ .line = "dyn checkout --branch repo:ta", .words = &.{ "dyn", "checkout", "--branch", "repo", ":", "ta" }, .want = "tag" },
+        // As bash 3.2 hands it over.
+        .{ .line = "dyn checkout --branch repo:ta", .words = &.{ "dyn", "checkout", "--branch", "repo:ta" }, .want = "tag" },
     }, spaced_program);
 }
 

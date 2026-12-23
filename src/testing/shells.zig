@@ -13,8 +13,8 @@ pub const Case = struct {
     fish: ?[]const u8 = null,
     /// The one shell the case is for, when the others see the line otherwise.
     only: ?Shell = null,
-    /// The words bash hands over, when it splits the line at more than spaces
-    /// or a quote holds one together.
+    /// The words bash hands over with its own COMP_WORDBREAKS. Without them
+    /// the line is split at spaces, and COMP_WORDBREAKS holds blanks alone.
     words: ?[]const []const u8 = null,
     /// A line of the driver's own before the case, in PowerShell.
     before: ?[]const u8 = null,
@@ -133,7 +133,7 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
                 \\
             , .{name});
             for (cases) |case| if (case.only == null or case.only == shell) {
-                try w.print("t '{s}'", .{case.line});
+                try w.print("COMP_WORDBREAKS={s}; t '{s}'", .{ if (case.words == null) "$' \\t\\n'" else "$' \\t\\n\"\\'@><=;|&(:'", case.line });
                 if (case.words) |pieces| {
                     for (pieces) |piece| try w.print(" '{s}'", .{piece});
                     try w.writeByte('\n');

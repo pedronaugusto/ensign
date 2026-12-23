@@ -116,6 +116,9 @@ test "bash completes the tree, and words it split at '=' and ':'" {
         .{ .line = "tool build --color=never li", .words = &.{ "tool", "build", "--color", "=", "never", "li" }, .want = "light" },
         .{ .line = "tool build -o=x ", .words = &.{ "tool", "build", "-o", "=", "x", "" }, .want = "dark light" },
         .{ .line = "tool build -o=al", .words = &.{ "tool", "build", "-o", "=", "al" }, .want = "alpha.txt" },
+        // bash 3.2 splits no word at `=`, and readline still completes what follows it.
+        .{ .line = "tool build --color=n", .words = &.{ "tool", "build", "--color=n" }, .want = "never" },
+        .{ .line = "tool build --out=my", .words = &.{ "tool", "build", "--out=my" }, .want = "my\\ file.txt" },
         // The value is one word, and `build` no command.
         .{ .line = "tool --color never:build ", .words = &.{ "tool", "--color", "never", ":", "build", "" }, .want = "build remote" },
         .{ .line = "tool build --out x:y li", .words = &.{ "tool", "build", "--out", "x", ":", "y", "li" }, .want = "light" },
