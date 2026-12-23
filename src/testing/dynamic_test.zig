@@ -157,6 +157,14 @@ test "bash inserts what the program answers as one word" {
     }, spaced_program);
 }
 
+test "PowerShell inserts what the program answers as one word" {
+    try shells.checkWith(Dyn, .powershell, "dyn", &.{
+        .{ .line = "dyn checkout --branch my", .want = "'my branch' 'my$(id)' 'my;next'" },
+        .{ .line = "dyn checkout --branch=my", .want = "'--branch=my branch' '--branch=my$(id)' '--branch=my;next'" },
+        .{ .line = "dyn checkout --branch repo:", .want = "'repo:a b' repo:tag" },
+    }, spaced_program);
+}
+
 test "the program is found under the home directory" {
     // The scratch directory is the home, and holds `bin/dyn`.
     inline for (.{ .bash, .zsh, .fish }) |shell| {

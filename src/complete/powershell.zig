@@ -1,5 +1,6 @@
 //! The PowerShell script: a native argument completer whose lookups are
-//! case-sensitive `switch`es, since the command line is.
+//! case-sensitive `switch`es, since the command line is. PowerShell inserts
+//! what it answers as it is, so each answer is quoted for it.
 const std = @import("std");
 const tree = @import("tree.zig");
 const Writer = std.Io.Writer;
@@ -58,7 +59,15 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\    function Add-EnsignResult([string]$text, [string]$type, [string]$tip) {
         \\        if ($text.StartsWith($cur, [System.StringComparison]::Ordinal)) {
         \\            if (-not $tip) { $tip = $text }
-        \\            $results.Add([System.Management.Automation.CompletionResult]::new($prefix + $text, $text, $type, $tip))
+        \\            # PowerShell inserts the text as it is: one that is no plain word is quoted, every kind of single quote doubled.
+        \\            $insert = $prefix + $text
+        \\            $home_path = $type -clike 'Provider*' -and $insert -match '^~[/\\]'
+        \\            if ($insert.Substring([int]$home_path) -notmatch '^[\w./\\:+=-]+\z') {
+        \\                # Within quotes a `~` is no home directory.
+        \\                if ($home_path) { $insert = $HOME + $insert.Substring(1) }
+        \\                $insert = "'" + ($insert -replace "['\u2018-\u201B]", '$0$0') + "'"
+        \\            }
+        \\            $results.Add([System.Management.Automation.CompletionResult]::new($insert, $text, $type, $tip))
         \\        }
         \\    }
         \\    function Add-EnsignValues([string]$valueKey) {

@@ -137,8 +137,12 @@ test "fish completes the tree" {
     try run(.fish);
 }
 
-test "PowerShell completes the tree" {
-    try run(.powershell);
+test "PowerShell completes the tree, and a path with a space as one word" {
+    const spaced = cases ++ [_]shells.Case{
+        .{ .line = "tool build -o my", .want = "'my file.txt'" },
+        .{ .line = "tool build --out=my", .want = "'--out=my file.txt'" },
+    };
+    try shells.check(Tool, .powershell, "tool", &spaced);
 }
 
 fn script(shell: ensign.Shell) ![]u8 {

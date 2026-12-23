@@ -269,8 +269,9 @@ columns at most.
 Completion scripts hold the whole command tree. Each finds the subcommand the
 line is in by skipping options and their values as the parser does, then offers
 that command's options, subcommands, enum values, or files, directories or
-programs where the declaration hints at them; an aegis value is free text. The bash script runs on bash 3.2
-and later.
+programs where the declaration hints at them; an aegis value is free text. A
+candidate or a path the shell would read as more than one word is inserted
+quoted. The bash script runs on bash 3.2 and later.
 
 Where only the program knows the values (branches, hosts, targets), a field
 names a completer, `.complete = targets`, or its type declares one in

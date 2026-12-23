@@ -29,6 +29,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The completion scripts run a program typed under `~/`: bash, zsh and fish ran the path with its `~`, which no file has, and offered nothing.
 - The fish script completes the value of an option spelled `-n`, `-e`, `-s` or `-E`, which its `echo` took for its own.
 - The PowerShell script doubles the typographic single quotes in help text, which PowerShell ends a string at: one in any help line kept the whole script from loading.
+- The PowerShell script quotes what it inserts: a path or a candidate of the program's that holds a space, a `;` or a `$` is one word with that text.
 
 ## [0.4.2] - 2026-12-20
 
