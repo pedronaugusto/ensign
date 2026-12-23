@@ -64,17 +64,17 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\                end
         \\        end
         \\    end
-        \\    echo $count
-        \\    if test -n "$pending"; echo $pending; else; echo none; end
-        \\    echo $path
+        \\    # echo would take a pending -n or -e for an option of its own, and test one for an operator.
+        \\    test -n "$pending"; or set pending none
+        \\    printf '%s\n' $count $pending "$path"
         \\end
         \\function __ensign_<id>_at
         \\    set -l state (__ensign_<id>_state)
-        \\    test "$state[2]" = none -a "$state[3]" = "$argv[1]"
+        \\    test "x$state[2]" = xnone -a "x$state[3]" = "x$argv[1]"
         \\end
         \\function __ensign_<id>_positional
         \\    set -l state (__ensign_<id>_state)
-        \\    test "$state[2]" = none -a "$state[3]" = "$argv[1]"; or return 1
+        \\    test "x$state[2]" = xnone -a "x$state[3]" = "x$argv[1]"; or return 1
         \\    if test "$argv[3]" = list
         \\        test $state[1] -ge $argv[2]
         \\    else
@@ -83,7 +83,7 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\end
         \\function __ensign_<id>_pending
         \\    set -l state (__ensign_<id>_state)
-        \\    test "$state[2]" != none; or return 1
+        \\    test "x$state[2]" != xnone; or return 1
         \\    test (__ensign_<id>_kind "$state[3]:$state[2]") = "$argv[1]"
         \\end
         \\function __ensign_<id>_pending_values

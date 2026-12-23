@@ -233,6 +233,31 @@ test "a negative number is a positional in every shell, unless a digit is an opt
     }
 }
 
+/// Short options fish's `echo` and `test` read as their own, hidden so that
+/// the script alone completes their values.
+const Terse = struct {
+    number: Shade = .light,
+    each: Shade = .light,
+    pub const spec: ensign.Spec(@This()) = .{ .options = .{ .number = .{ .short = 'n', .hidden = true }, .each = .{ .short = 'e', .hidden = true } } };
+};
+
+test "an option spelled -n or -e completes its value in every shell" {
+    const fish = blk: {
+        var w: std.Io.Writer.Allocating = .init(std.testing.allocator);
+        errdefer w.deinit();
+        try ensign.writeCompletion(Terse, .fish, &w.writer, "terse");
+        break :blk try w.toOwnedSlice();
+    };
+    defer std.testing.allocator.free(fish);
+    try std.testing.expect(std.mem.find(u8, fish, "echo $") == null);
+    inline for (.{ .bash, .zsh, .fish, .powershell }) |shell| {
+        shells.check(Terse, shell, "terse", &.{ .{ .line = "terse -n ", .want = "dark light" }, .{ .line = "terse -e ", .want = "dark light" } }) catch |err| switch (err) {
+            error.SkipZigTest => {},
+            else => return err,
+        };
+    }
+}
+
 /// No subcommands and no enum values: the lookups that would hold them are empty.
 const Flat = struct {
     out: ?[]const u8 = null,
