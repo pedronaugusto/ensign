@@ -177,7 +177,10 @@ fn option(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u
         .count => {
             const base = d.?;
             if (field < base) return error.Unrepresentable;
-            for (0..field - base) |_| try out.append(arena, "--" ++ o.long);
+            // Between a signed type's ends lies more than the type holds.
+            const Wide = @Int(.signed, @typeInfo(o.Field).int.bits + 2);
+            const times = std.math.cast(usize, @as(Wide, field) - base) orelse return error.OutOfMemory;
+            for (0..times) |_| try out.append(arena, "--" ++ o.long);
         },
         .single => {
             if (!o.required and equal(o.Field, field, d.?)) return;

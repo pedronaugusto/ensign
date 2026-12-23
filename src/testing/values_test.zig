@@ -156,6 +156,22 @@ test "render writes a value back, and refuses what no command line gives" {
     try std.testing.expectError(error.Unrepresentable, ensign.render(Path, a, .{ .path = null }));
 }
 
+test "render writes a count of any integer type" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const Counts = struct {
+        verbose: i32 = 0,
+        quiet: u128 = 0,
+        level: i8 = -128,
+        pub const spec: ensign.Spec(@This()) = .{ .options = .{ .verbose = .{ .count = true }, .quiet = .{ .count = true }, .level = .{ .count = true } } };
+    };
+    const want: Counts = .{ .verbose = 2, .quiet = 1, .level = 127 };
+    const args = try ensign.render(Counts, arena.allocator(), want);
+    try std.testing.expectEqual(@as(usize, 2 + 1 + 255), args.len);
+    try std.testing.expectEqualStrings("--verbose", args[1]);
+    try std.testing.expectEqual(want, try support.parsed(Counts, args));
+}
+
 test "an optional flag needs no default" {
     const Tri = struct { cache: ?bool };
     var v = try support.parsed(Tri, &.{});
