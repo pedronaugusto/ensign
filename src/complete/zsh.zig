@@ -57,6 +57,8 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\                _ensign_<id>_kind "${ensign_path}:$word"
         \\                if [[ -n $REPLY && $REPLY != flag ]]; then pending="$word"; fi ;;
         \\            -*)
+        \\                _ensign_<id>_kind "${ensign_path}:-#"
+        \\                if [[ $REPLY == number && ( $word == -[0-9]* || $word == -.[0-9]* ) ]]; then (( count++ )); continue; fi
         \\                k=2
         \\                while (( k <= ${#word} )); do
         \\                    _ensign_<id>_kind "${ensign_path}:-${word[k]}"

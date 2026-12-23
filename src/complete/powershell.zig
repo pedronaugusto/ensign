@@ -27,6 +27,7 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\            $kind = Get-EnsignKind "${path}:$word"
         \\            if ($kind -and $kind -cne 'flag') { $pending = $word }
         \\        }
+        \\        elseif ($word -match '^-\.?[0-9]' -and (Get-EnsignKind "${path}:-#")) { $count++ }
         \\        elseif ($word.StartsWith('-')) {
         \\            for ($k = 1; $k -lt $word.Length; $k++) {
         \\                $kind = Get-EnsignKind ("${path}:-" + $word[$k])
@@ -109,6 +110,7 @@ fn lookups(nodes: []const Node, w: *Writer) Writer.Error!void {
         for (node.entries) |e| for (e.spellings) |spelling| {
             try w.print("            '{s}:{s}' {{ return '{s}' }}\n", .{ node.path, spelling, tree.kindName(e.kind) });
         };
+        if (node.numbers) try w.print("            '{s}:-#' {{ return '{s}' }}\n", .{ node.path, tree.number });
         for (node.positionals, 0..) |p, n| {
             if (p.list) continue;
             try w.print("            '{s}:#{d}' {{ return '{s}' }}\n", .{ node.path, n, tree.kindName(p.kind) });

@@ -62,6 +62,9 @@ pub const Node = struct {
     entries: []const Entry,
     subs: []const Sub,
     positionals: []const Positional,
+    /// An argument such as `-5` or `-.5` is a positional there, as the parser
+    /// takes it. The scripts look it up as `path:-#`, which no option spells.
+    numbers: bool,
 };
 
 /// Every command of `T`'s tree, the root first.
@@ -102,13 +105,22 @@ fn walk(comptime T: type, comptime path: []const u8, comptime inherited: []const
         const help = if (sub.meta.help.len != 0) sub.meta.help else if (sub.Payload == void) "" else model.info(sub.Payload).specOf().about;
         subs = subs ++ .{Sub{ .name = sub.name, .aliases = sub.aliases, .help = firstLine(help), .hidden = sub.meta.hidden, .path = child }};
         below = below ++ if (sub.Payload == void)
-            .{Node{ .path = child, .entries = globals ++ helpOnly(), .subs = &.{}, .positionals = &.{} }}
+            .{Node{ .path = child, .entries = globals ++ helpOnly(), .subs = &.{}, .positionals = &.{}, .numbers = false }}
         else
             walk(sub.Payload, child, globals);
     };
     var positionals: []const Positional = &.{};
     for (i.positionals) |p| positionals = positionals ++ .{Positional{ .kind = kindOf(p), .values = valuesOf(p), .list = p.kind == .list, .completer = completerOf(p) }};
-    return .{Node{ .path = path, .entries = entries ++ inherited, .subs = subs, .positionals = positionals }} ++ below;
+    return .{Node{ .path = path, .entries = entries ++ inherited, .subs = subs, .positionals = positionals, .numbers = positionals.len != 0 and !digitShort(i, inherited) }} ++ below;
+}
+
+/// Whether a digit is a short option of the command or a global one above it.
+fn digitShort(comptime i: model.Info, comptime inherited: []const Entry) bool {
+    for (i.options) |o| if (o.short) |c| if (std.ascii.isDigit(c)) return true;
+    for (inherited) |e| for (e.spellings) |spelling| {
+        if (spelling.len == 2 and std.ascii.isDigit(spelling[1])) return true;
+    };
+    return false;
 }
 
 fn helpOnly() []const Entry {
@@ -216,6 +228,9 @@ pub fn writeIdentifier(w: *std.Io.Writer, name: []const u8) std.Io.Writer.Error!
     for (name) |c| try w.writeByte(if (std.ascii.isAlphanumeric(c)) c else '_');
 }
 
+/// What the scripts name the kind of `path:-#` where `Node.numbers` holds.
+pub const number = "number";
+
 /// The kinds as the scripts name them.
 pub fn kindName(kind: Kind) []const u8 {
     return @tagName(kind);
@@ -239,4 +254,15 @@ test "nodes" {
     try std.testing.expectEqualStrings("--no-release", all[1].entries[1].offered[0]);
     try std.testing.expectEqualStrings("--color", all[1].entries[all[1].entries.len - 1].spellings[0]);
     try std.testing.expectEqualStrings("stop", all[2].path);
+    const Scale = struct {
+        by: i32,
+        pub const spec: @import("../spec.zig").Spec(@This()) = .{ .options = .{ .by = .{ .positional = true } } };
+    };
+    const Digits = struct {
+        five: bool = false,
+        command: union(enum) { scale: Scale },
+        pub const spec: @import("../spec.zig").Spec(@This()) = .{ .options = .{ .five = .{ .short = '5', .global = true } } };
+    };
+    try std.testing.expect((comptime nodes(Scale))[0].numbers);
+    try std.testing.expect(!(comptime nodes(Digits))[1].numbers);
 }

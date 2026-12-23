@@ -125,6 +125,8 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\                _ensign_<id>_kind "$path:$word"
         \\                if [ -n "$REPLY" ] && [ "$REPLY" != flag ]; then pending="$word"; fi ;;
         \\            -*)
+        \\                _ensign_<id>_kind "$path:-#"
+        \\                if [ "$REPLY" = number ] && [[ "$word" == -[0-9]* || "$word" == -.[0-9]* ]]; then count=$((count + 1)); continue; fi
         \\                k=1
         \\                while [ $k -lt ${#word} ]; do
         \\                    _ensign_<id>_kind "$path:-${word:k:1}"
@@ -183,6 +185,7 @@ pub fn lookups(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!v
             try pattern(w, node.path, e.spellings);
             try w.print(") REPLY={s} ;;\n", .{tree.kindName(e.kind)});
         }
+        if (node.numbers) try w.print("        '{s}:-#') REPLY={s} ;;\n", .{ node.path, tree.number });
         try positionals(w, node, false);
     }
     try w.writeAll("        *) REPLY= ;;\n    esac\n}\n");

@@ -203,6 +203,36 @@ test "a help flag spelled -? is a flag in every shell" {
     }
 }
 
+/// A negative number is its first positional.
+const Scale = struct {
+    fast: bool = false,
+    by: f32,
+    mode: Shade,
+    pub const spec: ensign.Spec(@This()) = .{ .options = .{ .fast = .{ .short = 'f' }, .by = .{ .positional = true }, .mode = .{ .positional = true } } };
+};
+
+const scale_cases = [_]shells.Case{
+    .{ .line = "scale -5 ", .want = "dark light" },
+    .{ .line = "scale -f -.5 ", .want = "dark light" },
+};
+
+/// A digit is an option of its own, so `-5` is no number.
+const Digits = struct {
+    five: bool = false,
+    mode: Shade,
+    pub const spec: ensign.Spec(@This()) = .{ .options = .{ .five = .{ .short = '5' }, .mode = .{ .positional = true } } };
+};
+
+test "a negative number is a positional in every shell, unless a digit is an option" {
+    inline for (.{ .bash, .zsh, .fish, .powershell }) |shell| {
+        shells.check(Scale, shell, "scale", &scale_cases) catch |err| switch (err) {
+            error.SkipZigTest => continue,
+            else => return err,
+        };
+        try shells.check(Digits, shell, "digits", &.{.{ .line = "digits -5 ", .want = "dark light" }});
+    }
+}
+
 /// No subcommands and no enum values: the lookups that would hold them are empty.
 const Flat = struct {
     out: ?[]const u8 = null,

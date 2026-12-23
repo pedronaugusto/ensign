@@ -39,6 +39,11 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\                    set pending $word
         \\                end
         \\            case '-*'
+        \\                set -l number (__ensign_<id>_kind "$path:-#")
+        \\                if test -n "$number"; and string match -qr '^-\.?[0-9]' -- $word
+        \\                    set count (math $count + 1)
+        \\                    continue
+        \\                end
         \\                set -l n (string length -- $word)
         \\                for k in (seq 2 $n)
         \\                    set -l kind (__ensign_<id>_kind "$path:-"(string sub -s $k -l 1 -- $word))
@@ -118,6 +123,7 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
 /// `__ensign_<name>_kind` and `__ensign_<name>_sub`, as `switch`es.
 fn kinds(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!void {
     try bash.writeAll(w, "function __ensign_<id>_kind\n    switch $argv[1]\n", name);
+    for (nodes) |node| if (node.numbers) try w.print("        case '{s}:-#'\n            echo {s}\n", .{ node.path, tree.number });
     for (nodes) |node| for (node.entries) |e| {
         try w.writeAll("        case");
         // A `?` in a pattern is any character, even quoted: `-?`, only ever a

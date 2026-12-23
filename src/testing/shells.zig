@@ -37,8 +37,8 @@ pub fn required(shell: Shell) bool {
 
 /// Writes the script for `T` and a driver for `cases` into a scratch
 /// directory holding `alpha.txt`, `beta.zig`, `my file.txt` and `sub/`, runs
-/// the shell there, and checks each case's candidates. Skips when the shell is not
-/// installed, unless it is required.
+/// the shell there, and checks each case's candidates. Skips when the shell
+/// is not installed, unless it is required.
 pub fn check(comptime T: type, shell: Shell, name: []const u8, cases: []const Case) !void {
     return checkWith(T, shell, name, cases, null);
 }
