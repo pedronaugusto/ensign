@@ -175,6 +175,39 @@ test "render writes a count of any integer type" {
     try std.testing.expectEqual(want, try support.parsed(Counts, args));
 }
 
+test "render refuses positionals that would parse back as others" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const Files = struct {
+        files: []const []const u8 = &.{"."},
+        pub const spec: ensign.Spec(@This()) = .{ .options = .{ .files = .{ .positional = true } } };
+    };
+    try std.testing.expectError(error.Unrepresentable, ensign.render(Files, a, .{ .files = &.{} }));
+    try std.testing.expectEqualStrings(".", (try ensign.render(Files, a, .{}))[0]);
+    const Needed = struct {
+        files: []const []const u8,
+        pub const spec: ensign.Spec(@This()) = .{ .options = .{ .files = .{ .positional = true } } };
+    };
+    try std.testing.expectError(error.Unrepresentable, ensign.render(Needed, a, .{ .files = &.{} }));
+    const Level = struct {
+        level: ?u8 = 5,
+        pub const spec: ensign.Spec(@This()) = .{ .options = .{ .level = .{ .positional = true } } };
+    };
+    try std.testing.expectError(error.Unrepresentable, ensign.render(Level, a, .{ .level = null }));
+    const Gap = struct {
+        item: ?[]const u8 = null,
+        depth: u8 = 3,
+        rest: []const []const u8 = &.{},
+        pub const spec: ensign.Spec(@This()) = .{ .options = .{ .item = .{ .positional = true }, .depth = .{ .positional = true }, .rest = .{ .positional = true } } };
+    };
+    try std.testing.expectError(error.Unrepresentable, ensign.render(Gap, a, .{ .rest = &.{"a"} }));
+    try std.testing.expectError(error.Unrepresentable, ensign.render(Gap, a, .{ .depth = 4 }));
+    // What follows the gap at its default parses back without being written.
+    try std.testing.expectEqual(@as(usize, 0), (try ensign.render(Gap, a, .{})).len);
+    try std.testing.expectEqual(@as(usize, 3), (try ensign.render(Gap, a, .{ .item = "a", .rest = &.{"b"} })).len);
+}
+
 test "an optional flag needs no default" {
     const Tri = struct { cache: ?bool };
     var v = try support.parsed(Tri, &.{});

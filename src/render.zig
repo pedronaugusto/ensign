@@ -9,8 +9,8 @@ const Allocator = std.mem.Allocator;
 pub const RenderError = error{
     /// The value holds what no command line gives: a count below its
     /// default, a null or empty list where the default is not, a list item
-    /// holding its delimiter, or an option a relation needs given that holds
-    /// null, zero or nothing.
+    /// holding its delimiter, a positional after one that is null or empty,
+    /// or an option a relation needs given that holds null, zero or nothing.
     Unrepresentable,
     OutOfMemory,
 };
@@ -37,12 +37,19 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
     }
     try relations(T, arena, out, v, &written);
     var dashed = false;
+    // A positional left out leaves out every one after it: parsing fills them in order.
+    var ended = false;
     inline for (i.positionals) |p| {
         const field = @field(v, p.field);
-        if (p.kind == .list and p.meta.raw) {
+        const nothing = if (p.kind == .list) field.len == 0 else if (p.optional) field == null else false;
+        if (ended or nothing) {
+            const stands = if (comptime unset(p)) |d| equal(p.Field, field, d) else false;
+            if (!stands) return error.Unrepresentable;
+            ended = true;
+        } else if (p.kind == .list and p.meta.raw) {
             // Raw arguments follow a `--`, which the parser drops, so none of them reads as an option.
-            if (field.len != 0 and !dashed) try out.append(arena, "--");
-            if (field.len != 0) dashed = true;
+            if (!dashed) try out.append(arena, "--");
+            dashed = true;
             try out.appendSlice(arena, field);
         } else if (p.kind == .list) {
             for (field) |item| {
@@ -160,8 +167,14 @@ fn forced(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u
     }
 }
 
+/// What parsing leaves in `o` when nothing gives it; null when it is required.
+fn unset(comptime o: model.Opt) ?o.Field {
+    const d: ?o.Field = o.default() orelse if (o.optional) @as(o.Field, null) else null;
+    return d;
+}
+
 fn option(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u8), field: o.Field) RenderError!void {
-    const d: ?o.Field = comptime o.default() orelse if (o.optional) @as(o.Field, null) else null;
+    const d = comptime unset(o);
     switch (o.kind) {
         .flag => {
             const now: ?bool = field;
