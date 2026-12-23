@@ -108,13 +108,23 @@ fn run(shell: shells.Shell) !void {
     try shells.check(Tool, shell, "tool", &cases);
 }
 
-test "bash completes the tree, and values it split at '='" {
-    // bash hands `--name=value` over as three words when `=` breaks words.
+test "bash completes the tree, and words it split at '=' and ':'" {
+    // bash hands `--name=value` over as three words when `=` breaks words, and `a:b` too.
     const split = cases ++ [_]shells.Case{
-        .{ .line = "tool build --color =", .want = "auto never" },
-        .{ .line = "tool build --color = n", .want = "never" },
-        .{ .line = "tool build --color = never li", .want = "light" },
-        .{ .line = "tool build -o = x ", .want = "dark light" },
+        .{ .line = "tool build --color=", .words = &.{ "tool", "build", "--color", "=" }, .want = "auto never" },
+        .{ .line = "tool build --color=n", .words = &.{ "tool", "build", "--color", "=", "n" }, .want = "never" },
+        .{ .line = "tool build --color=never li", .words = &.{ "tool", "build", "--color", "=", "never", "li" }, .want = "light" },
+        .{ .line = "tool build -o=x ", .words = &.{ "tool", "build", "-o", "=", "x", "" }, .want = "dark light" },
+        .{ .line = "tool build -o=al", .words = &.{ "tool", "build", "-o", "=", "al" }, .want = "alpha.txt" },
+        // The value is one word, and `build` no command.
+        .{ .line = "tool --color never:build ", .words = &.{ "tool", "--color", "never", ":", "build", "" }, .want = "build remote" },
+        .{ .line = "tool build --out x:y li", .words = &.{ "tool", "build", "--out", "x", ":", "y", "li" }, .want = "light" },
+        // A path with a space is one word when it is inserted.
+        .{ .line = "tool build -o my", .want = "my\\ file.txt" },
+        .{ .line = "tool build --out=my", .want = "--out=my\\ file.txt" },
+        .{ .line = "tool build -o my\\ f", .words = &.{ "tool", "build", "-o", "my\\ f" }, .want = "my\\ file.txt" },
+        .{ .line = "tool build -o \"my f", .words = &.{ "tool", "build", "-o", "\"my f" }, .want = "my file.txt" },
+        .{ .line = "tool build -o \"my file.txt\" li", .words = &.{ "tool", "build", "-o", "\"my file.txt\"", "li" }, .want = "light" },
     };
     try shells.check(Tool, .bash, "tool", &split);
 }
@@ -176,6 +186,7 @@ const Quiz = struct {
 const quiz_cases = [_]shells.Case{
     .{ .line = "quiz --u", .want = "--usage" },
     .{ .line = "quiz -? -l ", .want = "dark light" },
+    .{ .line = "quiz -", .want = "--level --usage -\\? -l", .only = .bash },
 };
 
 test "a help flag spelled -? is a flag in every shell" {

@@ -137,6 +137,32 @@ test "PowerShell asks the program" {
     try shells.checkWith(Dyn, .powershell, "dyn", &cases, program);
 }
 
+/// Answers with candidates a shell reads as more than one word, or more than
+/// a word, whatever it is asked.
+const spaced_program =
+    \\#!/bin/sh
+    \\printf '%s\n' 'my branch' 'my;next' 'my$(id)' 'repo:tag' 'repo:a b'
+    \\
+;
+
+test "bash inserts what the program answers as one word" {
+    try shells.checkWith(Dyn, .bash, "dyn", &.{
+        .{ .line = "dyn checkout --branch my", .want = "my\\ branch my\\$\\(id\\) my\\;next" },
+        .{ .line = "dyn checkout --branch=my\\ b", .words = &.{ "dyn", "checkout", "--branch", "=", "my\\ b" }, .want = "my\\ branch" },
+        // Within double quotes a `$` is not itself.
+        .{ .line = "dyn checkout --branch \"my", .words = &.{ "dyn", "checkout", "--branch", "\"my" }, .want = "my branch my;next" },
+        // Readline puts the reply in place of what follows the last `:`.
+        .{ .line = "dyn checkout --branch repo:", .words = &.{ "dyn", "checkout", "--branch", "repo", ":" }, .want = "a\\ b tag" },
+        .{ .line = "dyn checkout --branch repo:ta", .words = &.{ "dyn", "checkout", "--branch", "repo", ":", "ta" }, .want = "tag" },
+    }, spaced_program);
+}
+
+test "bash asks the program with whole words" {
+    try shells.checkWith(Dyn, .bash, "dyn", &.{
+        .{ .line = "dyn checkout --ref a:b x ", .words = &.{ "dyn", "checkout", "--ref", "a", ":", "b", "x", "" }, .want = "key=1:checkout:#1+checkout+--ref+a:b+x+ main maint" },
+    }, program);
+}
+
 fn arbitraryRequest(_: void, c: *shake.Case) !void {
     const pieces = [_][]const u8{ "1", "2", ":", "checkout", "--branch", "-b", "--ref", "#", "0", "5", "--remote", "--host", " ", "\xff" };
     var asked: std.ArrayList(u8) = .empty;

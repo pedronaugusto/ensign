@@ -13,6 +13,9 @@ pub const Case = struct {
     fish: ?[]const u8 = null,
     /// The one shell the case is for, when the others see the line otherwise.
     only: ?Shell = null,
+    /// The words bash hands over, when it splits the line at more than spaces
+    /// or a quote holds one together.
+    words: ?[]const []const u8 = null,
 };
 
 pub const Shell = ensign.Shell;
@@ -33,8 +36,8 @@ pub fn required(shell: Shell) bool {
 }
 
 /// Writes the script for `T` and a driver for `cases` into a scratch
-/// directory holding `alpha.txt`, `beta.zig` and `sub/`, runs the shell
-/// there, and checks each case's candidates. Skips when the shell is not
+/// directory holding `alpha.txt`, `beta.zig`, `my file.txt` and `sub/`, runs
+/// the shell there, and checks each case's candidates. Skips when the shell is not
 /// installed, unless it is required.
 pub fn check(comptime T: type, shell: Shell, name: []const u8, cases: []const Case) !void {
     return checkWith(T, shell, name, cases, null);
@@ -51,6 +54,7 @@ pub fn checkWith(comptime T: type, shell: Shell, name: []const u8, cases: []cons
     defer tmp.cleanup();
     try tmp.dir.writeFile(io, .{ .sub_path = "alpha.txt", .data = "" });
     try tmp.dir.writeFile(io, .{ .sub_path = "beta.zig", .data = "" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "my file.txt", .data = "" });
     try tmp.dir.createDir(io, "sub", .default_dir);
     if (program) |source| {
         if (builtin.target.os.tag == .windows) return error.SkipZigTest;
@@ -123,10 +127,16 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
         .bash => {
             try w.print(
                 \\source ./script
-                \\t() {{ COMP_WORDS=("$@"); COMP_CWORD=$(( ${{#COMP_WORDS[@]}} - 1 )); COMPREPLY=(); _ensign_{s}; printf '%s\n' "${{COMPREPLY[@]}}" | sort | paste -sd' ' -; }}
+                \\t() {{ COMP_LINE="$1"; COMP_POINT=${{#COMP_LINE}}; shift; COMP_WORDS=("$@"); COMP_CWORD=$(( ${{#COMP_WORDS[@]}} - 1 )); COMPREPLY=(); _ensign_{s}; printf '%s\n' "${{COMPREPLY[@]}}" | sort | paste -sd' ' -; }}
                 \\
             , .{name});
-            for (cases) |case| if (case.only == null or case.only == shell) try words(w, "t", case.line, '\'');
+            for (cases) |case| if (case.only == null or case.only == shell) {
+                try w.print("t '{s}'", .{case.line});
+                if (case.words) |pieces| {
+                    for (pieces) |piece| try w.print(" '{s}'", .{piece});
+                    try w.writeByte('\n');
+                } else try words(w, "", case.line, '\'');
+            };
         },
         .zsh => {
             try w.print(

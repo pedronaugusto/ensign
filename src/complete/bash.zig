@@ -1,5 +1,7 @@
 //! The bash script: functions keyed by `path:spelling`, and a walk of the
-//! words before the cursor. It runs on bash 3.2 and later.
+//! words before the cursor, joined where bash splits them at more than
+//! spaces. Readline inserts a reply as it is, so each is quoted for the
+//! shell. It runs on bash 3.2 and later.
 const std = @import("std");
 const tree = @import("tree.zig");
 const Writer = std.Io.Writer;
@@ -11,57 +13,107 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
     try offers(nodes, w, name);
     try writeAll(w,
         \\_ensign_<id>_complete() {
-        \\    local IFS='
-        \\'
         \\    _ensign_<id>_kind "$1"
         \\    case "$REPLY" in
-        \\        values)
-        \\            _ensign_<id>_values "$1"
-        \\            IFS=$' \n'
-        \\            COMPREPLY=($(compgen -P "$3" -W "$REPLY" -- "$2")) ;;
-        \\        file)
-        \\            COMPREPLY=($(compgen -P "$3" -f -- "$2"))
-        \\            [ -z "$3" ] && type compopt >/dev/null 2>&1 && compopt -o filenames 2>/dev/null ;;
-        \\        directory)
-        \\            COMPREPLY=($(compgen -P "$3" -d -- "$2"))
-        \\            [ -z "$3" ] && type compopt >/dev/null 2>&1 && compopt -o filenames 2>/dev/null ;;
-        \\        command) COMPREPLY=($(compgen -P "$3" -c -- "$2")) ;;
-        \\        program) _ensign_<id>_ask "$1" "$2" "$3" ;;
-        \\        *) COMPREPLY=() ;;
+        \\        values) _ensign_<id>_values "$1"; _ensign_<id>_lines < <(compgen -W "$REPLY" -- "$value") ;;
+        \\        file) _ensign_<id>_paths -f ;;
+        \\        directory) _ensign_<id>_paths -d ;;
+        \\        command) _ensign_<id>_lines < <(compgen -c -- "$value") ;;
+        \\        program) _ensign_<id>_ask "$1" ;;
         \\    esac
         \\    return 0
         \\}
-        \\# Asks the program: the words before the one completed, `=` splits joined.
-        \\_ensign_<id>_ask() {
-        \\    local j=1 w line v
-        \\    local -a ensign_words
-        \\    while [ $j -lt $end ]; do
-        \\        w="${COMP_WORDS[j]}"
-        \\        j=$((j + 1))
-        \\        if [ $j -lt $end ] && [ "${COMP_WORDS[j]}" = "=" ]; then
-        \\            w="$w=${COMP_WORDS[j + 1]}"
-        \\            j=$((j + 2))
+        \\# Offers each line read, a value of the word being completed; paths with `path`.
+        \\_ensign_<id>_lines() {
+        \\    local v
+        \\    while IFS= read -r v; do _ensign_<id>_add "$lead$v" "${1-}"; done
+        \\}
+        \\# Offers what `compgen $1` lists. Readline quotes file names itself, where it can be told they are.
+        \\_ensign_<id>_paths() {
+        \\    local v
+        \\    if [ ${#head} -ge ${#lead} ] && type compopt >/dev/null 2>&1 && compopt -o filenames 2>/dev/null; then
+        \\        while IFS= read -r v; do
+        \\            v="$lead$v"
+        \\            COMPREPLY[${#COMPREPLY[@]}]=${v#"$head"}
+        \\        done < <(compgen $1 -- "$value")
+        \\    else
+        \\        _ensign_<id>_lines path < <(compgen $1 -- "$value")
+        \\    fi
+        \\}
+        \\# Offers the word `$1`: readline puts the reply in place of what follows `$head`, as it is, so it is quoted here.
+        \\_ensign_<id>_add() {
+        \\    local t= v
+        \\    v=${1#"$head"}
+        \\    # Inside a quote left open, a word the quote does not hold as it is cannot be offered.
+        \\    case "$quote:$v" in
+        \\        \":*\\*|\":*\"*|\":*\$*|\":*\`*|\':*\'*) return 0 ;;
+        \\    esac
+        \\    if [ -z "$quote" ]; then
+        \\        # The `~` of a path means a home directory only unquoted.
+        \\        if [ "${2-}" = path ]; then
+        \\            case "$v" in \~*/*) t="${v%%/*}/"; v="${v#*/}" ;; esac
         \\        fi
-        \\        ensign_words[${#ensign_words[@]}]="$w"
-        \\    done
-        \\    COMPREPLY=()
+        \\        printf -v v %q "$v"
+        \\    fi
+        \\    COMPREPLY[${#COMPREPLY[@]}]="$t$v"
+        \\}
+        \\# Asks the program, with the words before the one completed.
+        \\_ensign_<id>_ask() {
+        \\    local line v
         \\    while IFS= read -r line; do
         \\        v="${line%%$'\t'*}"
-        \\        [[ "$v" == "$2"* ]] && COMPREPLY[${#COMPREPLY[@]}]="$3$v"
-        \\    done < <(ENSIGN_COMPLETE="1:$1" "${COMP_WORDS[0]}" "${ensign_words[@]}" "$2" 2>/dev/null)
+        \\        if [[ "$v" == "$value"* ]]; then _ensign_<id>_add "$lead$v"; fi
+        \\    done < <(ENSIGN_COMPLETE="1:$1" "${ensign_words[@]}" "$value" 2>/dev/null)
+        \\}
+        \\# The word `$1` unquoted in REPLY; a quote it leaves open in `quote`, and what is before that in `open`.
+        \\_ensign_<id>_plain() {
+        \\    local c i=0
+        \\    REPLY= quote= open=
+        \\    while [ $i -lt ${#1} ]; do
+        \\        c="${1:i:1}"
+        \\        i=$((i + 1))
+        \\        case "$quote$c" in
+        \\            \\) c="${1:i:1}"; i=$((i + 1)) ;;
+        \\            \"\\) case "${1:i:1}" in \\|\"|\$|\`) c="${1:i:1}"; i=$((i + 1)) ;; esac ;;
+        \\            \"|\') quote="$c"; open="$REPLY"; c= ;;
+        \\            \"\"|\'\') quote=; c= ;;
+        \\        esac
+        \\        REPLY="$REPLY$c"
+        \\    done
         \\}
         \\_ensign_<id>() {
-        \\    local cur="${COMP_WORDS[COMP_CWORD]}" end=$COMP_CWORD opt= prefix= word path= pending= done=0 count=0 i=1 k REPLY
-        \\    # bash splits `--name=value` at `=` when it is a word break.
-        \\    if [ "$cur" = "=" ] && [ $end -gt 1 ]; then
-        \\        end=$((end - 1)); opt="${COMP_WORDS[end]}"; cur=
-        \\    elif [ $end -gt 2 ] && [ "${COMP_WORDS[end - 1]}" = "=" ]; then
-        \\        end=$((end - 2)); opt="${COMP_WORDS[end]}"
-        \\    elif [[ "$cur" == --*=* ]]; then
-        \\        opt="${cur%%=*}"; prefix="$opt="; cur="${cur#*=}"
-        \\    fi
-        \\    while [ $i -lt $end ]; do
-        \\        word="${COMP_WORDS[i]}"
+        \\    local IFS=$' \t\n' line="$COMP_LINE" word cur value head= lead= quote= open= opt= path= pending= done=0 count=0 i=1 j=0 n=0 k REPLY
+        \\    local -a ensign_words
+        \\    # bash splits words at `=`, `:` and `@` too: what stands together on the line is one word.
+        \\    # Readline completes the last piece alone, or what follows it when it only separates.
+        \\    while [ $j -le $COMP_CWORD ]; do
+        \\        word="${COMP_WORDS[j]}"
+        \\        k="${line%%[![:space:]]*}"
+        \\        line=${line#"$k"}
+        \\        line=${line#"$word"}
+        \\        if [ $j -gt 0 ] && [ -n "$k" ]; then n=$((n + 1)); fi
+        \\        if [ $j -eq $COMP_CWORD ]; then
+        \\            head="${ensign_words[n]-}"
+        \\            case "$word" in ''|*[!@:=]*) ;; *) head="$head$word" ;; esac
+        \\        fi
+        \\        ensign_words[n]="${ensign_words[n]-}$word"
+        \\        j=$((j + 1))
+        \\    done
+        \\    j=0
+        \\    while [ $j -lt $n ]; do
+        \\        _ensign_<id>_plain "${ensign_words[j]}"
+        \\        ensign_words[j]="$REPLY"
+        \\        j=$((j + 1))
+        \\    done
+        \\    _ensign_<id>_plain "$head"
+        \\    head="$REPLY"
+        \\    _ensign_<id>_plain "${ensign_words[n]}"
+        \\    cur="$REPLY"
+        \\    if [ -n "$quote" ]; then head="$open"; fi
+        \\    # The program and the words before the one completed.
+        \\    unset "ensign_words[n]"
+        \\    while [ $i -lt $n ]; do
+        \\        word="${ensign_words[i]}"
         \\        i=$((i + 1))
         \\        if [ -n "$pending" ]; then pending=; continue; fi
         \\        if [ $done = 1 ]; then count=$((count + 1)); continue; fi
@@ -70,12 +122,8 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\            --*=*) ;;
         \\            -) count=$((count + 1)) ;;
         \\            --*)
-        \\                if [ "${COMP_WORDS[i]}" = "=" ]; then
-        \\                    i=$((i + 2))
-        \\                else
-        \\                    _ensign_<id>_kind "$path:$word"
-        \\                    if [ -n "$REPLY" ] && [ "$REPLY" != flag ]; then pending="$word"; fi
-        \\                fi ;;
+        \\                _ensign_<id>_kind "$path:$word"
+        \\                if [ -n "$REPLY" ] && [ "$REPLY" != flag ]; then pending="$word"; fi ;;
         \\            -*)
         \\                k=1
         \\                while [ $k -lt ${#word} ]; do
@@ -85,28 +133,31 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\                        if [ $k -eq ${#word} ]; then pending="-${word:k-1:1}"; fi
         \\                        break
         \\                    fi
-        \\                done
-        \\                # `-o=value`, split at `=` like a long option.
-        \\                if [ -n "$pending" ] && [ "${COMP_WORDS[i]}" = "=" ]; then pending=; i=$((i + 2)); fi ;;
+        \\                done ;;
         \\            *)
         \\                if _ensign_<id>_sub "$path:$word"; then path="$REPLY"; count=0; else count=$((count + 1)); fi ;;
         \\        esac
         \\    done
-        \\    if [ -n "$pending" ]; then opt="$pending"; fi
-        \\    if [ -n "$opt" ]; then _ensign_<id>_complete "$path:$opt" "$cur" "$prefix"; return 0; fi
+        \\    COMPREPLY=()
+        \\    if [ -n "$pending" ]; then
+        \\        opt="$pending"
+        \\    elif [ $done = 0 ] && [[ "$cur" == -*=* ]]; then
+        \\        opt="${cur%%=*}"
+        \\        lead="$opt="
+        \\    fi
+        \\    value=${cur#"$lead"}
+        \\    if [ -n "$opt" ]; then _ensign_<id>_complete "$path:$opt"; return 0; fi
         \\    if [ $done = 0 ] && [[ "$cur" == -* ]]; then
         \\        _ensign_<id>_offer "options:$path"
-        \\        local IFS=$' \n'
-        \\        COMPREPLY=($(compgen -W "$REPLY" -- "$cur"))
+        \\        _ensign_<id>_lines < <(compgen -W "$REPLY" -- "$cur")
         \\        return 0
         \\    fi
         \\    _ensign_<id>_offer "commands:$path"
         \\    if [ $done = 0 ] && [ -n "$REPLY" ]; then
-        \\        local IFS=$' \n'
-        \\        COMPREPLY=($(compgen -W "$REPLY" -- "$cur"))
+        \\        _ensign_<id>_lines < <(compgen -W "$REPLY" -- "$cur")
         \\        return 0
         \\    fi
-        \\    _ensign_<id>_complete "$path:#$count" "$cur" ""
+        \\    _ensign_<id>_complete "$path:#$count"
         \\}
         \\
     , name);

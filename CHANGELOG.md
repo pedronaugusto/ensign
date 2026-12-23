@@ -23,6 +23,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `render` refuses a value with two options of one conflict group away from their defaults, which no command line gives: it wrote both, and parsing them was a `Conflict`.
 - `render` writes an option that reads a variable even at its default, so that a child process that inherits the variable keeps the value. A null, an empty list and a count at its default have no spelling, and are left to the variable.
 - The zsh script, when sourced, registers its function for the program: the two names were written as one, and only loading it from `fpath` worked.
+- The bash script quotes what it inserts: a candidate of the program's, a path or a command that holds a space, a `;` or a `$` is one word with that text, and a word typed with quotes completes. File names are quoted where bash has no `compopt` too.
+- The bash script takes a word that holds a `:`, or any character bash splits words at, as one: `--ref main:build` is an option and its value, and `repo:ta` completes to `repo:tag`.
 
 ## [0.4.2] - 2026-12-20
 
