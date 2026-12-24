@@ -20,7 +20,9 @@ pub const Page = struct {
     }
 };
 
-/// The kinds of mistake, one for each error the parser returns.
+/// The kinds of mistake. Each belongs to one error of the parser's, and
+/// `error.MissingOption` has three: `missing_option`, `required_by` and
+/// `missing_one`.
 pub const Problem = enum {
     unknown_option,
     unknown_command,
@@ -46,10 +48,11 @@ pub const Diagnostic = struct {
     /// The command whose arguments were being read.
     page: ?*const Page = null,
     program: []const u8 = "",
-    /// What the command line held: the unknown option or argument, or the
-    /// option as it was written.
+    /// What the command line held that the command does not take: the unknown
+    /// option or command, or the unexpected argument.
     argument: []const u8 = "",
-    /// The option or positional, as help spells it: `--jobs`, `<FILE>`.
+    /// The option or positional, as help spells it: `--jobs`, `<FILE>`; the
+    /// option as it was written where it was given a value it does not take.
     option: []const u8 = "",
     /// The value that did not parse.
     value: []const u8 = "",

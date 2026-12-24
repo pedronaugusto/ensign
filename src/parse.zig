@@ -32,7 +32,9 @@ pub const Error = error{
     UnexpectedValue,
     /// A value that does not parse as the option's type.
     InvalidValue,
-    /// A required option neither the command line nor the environment gave.
+    /// A required option neither the command line nor the environment gave:
+    /// one with no default, one another option needs, or one of a required
+    /// group.
     MissingOption,
     /// A required positional is missing.
     MissingArgument,
