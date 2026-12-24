@@ -1,10 +1,9 @@
 //! What a value's type is on the command line: one of Zig's scalars, one of
 //! aegis's checked scalars, or a type that reads itself. An aegis type is
-//! recognized by the
-//! `aegis_scalar` declaration aegis puts on each, which also states its
-//! parameters, never by its name or by rebuilding it: a program pinning
-//! another aegis version than ensign's builds another copy of aegis, whose
-//! types are never equal to the ones ensign's copy makes, while the
+//! recognized by the `aegis_scalar` declaration aegis puts on each, which also
+//! states its parameters, never by its name or by rebuilding it: a program
+//! pinning another aegis version than ensign's builds another copy of aegis,
+//! whose types are never equal to the ones ensign's copy makes, while the
 //! declaration reads the same in both. A value is made only through the
 //! type's own checked functions, as the declaration's contract names them.
 //! A type that reads itself says so the same way, in an `ensign_value`
