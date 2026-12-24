@@ -24,6 +24,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `render` writes an option that reads a variable even at its default, so that a child process that inherits the variable keeps the value. A null, an empty list and a count at its default have no spelling, and are left to the variable.
 - The zsh script, when sourced, registers its function for the program: the two names were written as one, and only loading it from `fpath` worked.
 - The zsh script, when loaded from `fpath`, answers every completion of a shell: the second offered nothing.
+- The zsh and fish scripts ask the program with the word being completed unquoted, as the words before it are: once a value held a `\ ` or a quote, a completer that matches on `Completion.prefix` found nothing. The zsh script knows a subcommand or an option typed with quotes.
 - The bash script quotes what it inserts: a candidate of the program's, a path or a command that holds a space, a `;` or a `$` is one word with that text, and a word typed with quotes completes. File names are quoted where bash has no `compopt` too.
 - The bash script takes a word that holds a `:`, or any character bash splits words at, as one: `--ref main:build` is an option and its value, and `repo:ta` completes to `repo:tag`. On bash 3.2, which splits no word there, `--color=n` completes to `--color=never`: the option was inserted twice.
 - The completion scripts take a negative number for a positional where the parser does, so what follows `tool -5` completes as the next one.

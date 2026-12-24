@@ -93,6 +93,12 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\function __ensign_<id>_ask
         \\    set -l tokens (commandline -opc)
         \\    set -l cur (commandline -ct)
+        \\    # The word unquoted, as the tokens before it are, with a quote it leaves open closed.
+        \\    for close in '' '"' "'"
+        \\        set -l plain (string unescape -- $cur$close)
+        \\        and set cur $plain
+        \\        and break
+        \\    end
         \\    if string match -q -- '--*=*' $cur
         \\        set cur (string replace -r '^[^=]*=' '' -- $cur)
         \\    end

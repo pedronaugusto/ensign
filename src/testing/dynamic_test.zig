@@ -164,6 +164,31 @@ test "bash inserts what the program answers as one word" {
     }, spaced_program);
 }
 
+/// Answers with what begins with the word completed, as completers do.
+const filtering_program =
+    \\#!/bin/sh
+    \\for last in "$@"; do :; done
+    \\for c in 'my branch' 'my book' 'next'; do case "$c" in "$last"*) printf '%s\n' "$c" ;; esac; done
+    \\
+;
+
+test "zsh and fish ask the program with the word completed unquoted" {
+    const quoted = [_]shells.Case{
+        .{ .line = "dyn checkout --branch my\\ b", .words = &.{ "dyn", "checkout", "--branch", "my\\ b" }, .want = "my book my branch" },
+        .{ .line = "dyn checkout --branch=my\\ br", .words = &.{ "dyn", "checkout", "--branch=my\\ br" }, .want = "--branch=my branch" },
+        // A quote still open.
+        .{ .line = "dyn checkout --branch \"my b", .words = &.{ "dyn", "checkout", "--branch", "\"my b" }, .want = "my book my branch" },
+        // The words before it too: the subcommand is read through its quotes.
+        .{ .line = "dyn \"checkout\" --branch ne", .want = "next" },
+    };
+    inline for (.{ .zsh, .fish }) |shell| {
+        shells.checkWith(Dyn, shell, "dyn", &quoted, filtering_program) catch |err| switch (err) {
+            error.SkipZigTest => {},
+            else => return err,
+        };
+    }
+}
+
 test "PowerShell inserts what the program answers as one word" {
     try shells.checkWith(Dyn, .powershell, "dyn", &.{
         .{ .line = "dyn checkout --branch my", .want = "'my branch' 'my$(id)' 'my;next'" },

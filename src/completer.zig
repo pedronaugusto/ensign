@@ -21,6 +21,8 @@ pub const Completer = *const fn (c: *Completion) Completion.Error!void;
 /// candidates go.
 pub const Completion = struct {
     /// The word being completed, as typed so far; after `=` for `--name=`.
+    /// bash, zsh and fish hand it over without the quotes and backslashes it
+    /// was typed with, a quote still open among them.
     prefix: []const u8,
     /// The whole words before it, after the program's name, as the shell
     /// holds them: quotes a shell keeps are kept.

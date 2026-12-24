@@ -21,7 +21,7 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\        program) _ensign_<id>_ask "$1" ;;
         \\    esac
         \\}
-        \\# Asks the program: the words before the one completed, unquoted.
+        \\# Asks the program: the words before the one completed, and that one, all unquoted.
         \\_ensign_<id>_ask() {
         \\    local line v d ensign_program="${(Q)words[1]}"
         \\    # A `~` stands for the home directory, as where it was typed.
@@ -36,18 +36,38 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\    done
         \\    _describe -t values value ensign_values
         \\}
+        \\# The word `$1` unquoted in REPLY, a quote it leaves open too, which `(Q)` does not take.
+        \\_ensign_<id>_plain() {
+        \\    local c quote=
+        \\    integer i=1
+        \\    REPLY=
+        \\    while (( i <= ${#1} )); do
+        \\        c="${1[i]}"
+        \\        (( i++ ))
+        \\        case "$quote$c" in
+        \\            \\) c="${1[i]}"; (( i++ )) ;;
+        \\            \"\\) case "${1[i]}" in \\|\"|\$|\`) c="${1[i]}"; (( i++ )) ;; esac ;;
+        \\            \"|\') quote="$c"; c= ;;
+        \\            \"\"|\'\') quote=; c= ;;
+        \\        esac
+        \\        REPLY="$REPLY$c"
+        \\    done
+        \\}
         \\_ensign_<id>() {
         \\    emulate -L zsh
-        \\    local cur="${words[CURRENT]}" value="${words[CURRENT]}" word ensign_path= pending= opt= REPLY
+        \\    local cur value word ensign_path= pending= opt= REPLY
         \\    local -a ensign_items
         \\    integer done=0 count=0 i=2 k
+        \\    _ensign_<id>_plain "${words[CURRENT]}"
+        \\    cur="$REPLY"
+        \\    value="$REPLY"
         \\    if [[ $cur == --*=* ]]; then
         \\        opt="${cur%%=*}"
         \\        value="${cur#*=}"
         \\        compset -P '*='
         \\    fi
         \\    while (( i < CURRENT )); do
-        \\        word="${words[i]}"
+        \\        word="${(Q)words[i]}"
         \\        (( i++ ))
         \\        if [[ -n $pending ]]; then pending=; continue; fi
         \\        if (( done )); then (( count++ )); continue; fi

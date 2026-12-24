@@ -13,8 +13,9 @@ pub const Case = struct {
     fish: ?[]const u8 = null,
     /// The one shell the case is for, when the others see the line otherwise.
     only: ?Shell = null,
-    /// The words bash hands over with its own COMP_WORDBREAKS. Without them
-    /// the line is split at spaces, and COMP_WORDBREAKS holds blanks alone.
+    /// The words bash and zsh hand over, bash with its own COMP_WORDBREAKS.
+    /// Without them the line is split at spaces, and COMP_WORDBREAKS holds
+    /// blanks alone.
     words: ?[]const []const u8 = null,
     /// A line of the driver's own before the case, in PowerShell.
     before: ?[]const u8 = null,
@@ -143,16 +144,15 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
             , .{name});
             for (cases) |case| if (case.only == null or case.only == shell) {
                 try w.print("COMP_WORDBREAKS={s}; t '{s}'", .{ if (case.words == null) "$' \\t\\n'" else "$' \\t\\n\"\\'@><=;|&(:'", case.line });
-                if (case.words) |pieces| {
-                    for (pieces) |piece| try w.print(" '{s}'", .{piece});
-                    try w.writeByte('\n');
-                } else try words(w, "", case.line, '\'');
+                try words(w, "", case);
             };
         },
         .zsh => {
+            // As zsh does, the stand-ins match candidates against the word unquoted.
             try w.print(
+                \\typed() {{ REPLY=${{ensign_cur//\\ / }}; REPLY=${{REPLY#[\"\']}} }}
                 \\compdef() {{ ensign_compdef="$*" }}
-                \\_describe() {{ local item; for item in "${{(@P)4}}"; do item=${{item//\\:/$'\x01'}}; item=${{item%%:*}}; item=${{item//$'\x01'/:}}; [[ $item == ${{ensign_cur}}* ]] && ensign_out+=("$ensign_iprefix$item"); done }}
+                \\_describe() {{ local item REPLY; typed; for item in "${{(@P)4}}"; do item=${{item//\\:/$'\x01'}}; item=${{item%%:*}}; item=${{item//$'\x01'/:}}; [[ $item == ${{REPLY}}* ]] && ensign_out+=("$ensign_iprefix$item"); done }}
                 \\compadd() {{ [[ $1 == -- ]] && shift; local v; for v in "$@"; do [[ $v == ${{ensign_cur}}* ]] && ensign_out+=("$ensign_iprefix$v"); done }}
                 \\_files() {{ local f; for f in ${{ensign_cur}}*(N); do [[ $1 == -/ && ! -d $f ]] && continue; ensign_out+=("$f"); done }}
                 \\_command_names() {{ [[ -n $PATH ]] && ensign_out+=('<commands>') }}
@@ -172,7 +172,7 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
                 \\}}
                 \\
             , .{ name, name, name, name, name });
-            for (cases) |case| if (case.only == null or case.only == shell) try words(w, "t", case.line, '\'');
+            for (cases) |case| if (case.only == null or case.only == shell) try words(w, "t", case);
         },
         .fish => {
             try w.print(
@@ -211,10 +211,15 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
     }
 }
 
-/// `t 'w1' 'w2' ''`: the line's words, a trailing space making an empty last word.
-fn words(w: *std.Io.Writer, function: []const u8, line: []const u8, quote: u8) !void {
+/// `t 'w1' 'w2' ''`: the case's words, or its line's, a trailing space making
+/// an empty last word.
+fn words(w: *std.Io.Writer, function: []const u8, case: Case) !void {
     try w.writeAll(function);
-    var parts = std.mem.splitScalar(u8, line, ' ');
-    while (parts.next()) |part| try w.print(" {c}{s}{c}", .{ quote, part, quote });
+    if (case.words) |pieces| {
+        for (pieces) |piece| try w.print(" '{s}'", .{piece});
+    } else {
+        var parts = std.mem.splitScalar(u8, case.line, ' ');
+        while (parts.next()) |part| try w.print(" '{s}'", .{part});
+    }
     try w.writeByte('\n');
 }
