@@ -49,8 +49,8 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\            case '*'
         \\                set -l number (__ensign_<id>_kind "$path:-#")
         \\                set -l short 0
-        \\                string match -qr '^-.' -- $word; and set short 1
-        \\                test -n "$number"; and string match -qr '^-\.?[0-9]' -- $word; and set short 0
+        \\                string match -qr -- '^-.' $word; and set short 1
+        \\                test -n "$number"; and string match -qr -- '^-\.?[0-9]' $word; and set short 0
         \\                if test $short = 1
         \\                    set -l n (string length -- $word)
         \\                    for k in (seq 2 $n)
@@ -124,7 +124,9 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\        and set cur $plain
         \\        and break
         \\    end
-        \\    if string match -q -- '--*=*' $cur
+        \\    # What follows the `=` alone, where the word gives the option asked about; any other word is a value whole.
+        \\    set -l option (string replace -r -- '^[^:]*:' '' $argv[1])
+        \\    if string match -q -- '--*' $option; and string match -q -- "$option=*" $cur
         \\        set cur (string replace -r '^[^=]*=' '' -- $cur)
         \\    end
         \\    # The tokens are as typed: a `~` stands for the home directory.

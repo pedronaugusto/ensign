@@ -168,7 +168,7 @@ test "bash inserts what the program answers as one word" {
 const filtering_program =
     \\#!/bin/sh
     \\for last in "$@"; do :; done
-    \\for c in 'my branch' 'my book' 'next' 'key=value'; do case "$c" in "$last"*) printf '%s\n' "$c" ;; esac; done
+    \\for c in 'my branch' 'my book' 'next' 'key=value' '--raw=on'; do case "$c" in "$last"*) printf '%s\n' "$c" ;; esac; done
     \\
 ;
 
@@ -192,6 +192,15 @@ test "zsh and fish ask the program with the word completed unquoted" {
 test "a value that holds a '=' completes after --name= in every shell" {
     inline for (.{ .bash, .zsh, .fish, .powershell }) |shell| {
         shells.checkWith(Dyn, shell, "dyn", &.{.{ .line = "dyn checkout --branch=key=v", .want = "--branch=key=value" }}, filtering_program) catch |err| switch (err) {
+            error.SkipZigTest => {},
+            else => return err,
+        };
+    }
+}
+
+test "past a -- the program is asked about a word like --name=value whole" {
+    inline for (.{ .bash, .zsh, .fish }) |shell| {
+        shells.checkWith(Dyn, shell, "dyn", &.{.{ .line = "dyn checkout -- --raw=o", .want = "--raw=on" }}, filtering_program) catch |err| switch (err) {
             error.SkipZigTest => {},
             else => return err,
         };
