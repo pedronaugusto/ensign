@@ -86,7 +86,9 @@ pub const Request = struct {
 
     /// The completion this request answers into `out`. The request's
     /// variable, `ENSIGN_COMPLETE`, is removed from `environ`, which the
-    /// completer is given to start other programs with.
+    /// completer is given to start other programs with. The map frees the
+    /// variable's text: a request made from it, not from a copy as
+    /// `parseArgs` makes it, has no `key` to read afterwards.
     pub fn completion(r: Request, io: std.Io, gpa: Allocator, environ: ?*std.process.Environ.Map, out: *Writer) Completion {
         if (environ) |map| _ = map.swapRemove(variable);
         return .{ .prefix = r.prefix, .args = r.args, .io = io, .gpa = gpa, .environ = environ, .out = out };
