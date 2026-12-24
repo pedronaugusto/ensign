@@ -70,9 +70,10 @@ a program the completer starts with that map does not take the request for its o
 `writeManPage(T, writer, options)` writes one command's page (NAME, SYNOPSIS, DESCRIPTION, commands, arguments and
 options by help's sections, global options, ENVIRONMENT, EXAMPLES, the declaration's sections, VERSION, SEE ALSO);
 `commands(T)` lists every command's path, so the program writes `prog.1`, `prog-build.1`. ensign writes text and never
-files. Escaping: `\` as `\e`, `"` as `\(dq`, a leading `.` or `'` guarded by `\&`, `-` in names as `\-` (groff would
-make it a hyphen) but bare inside `.TH` arguments so mandoc reads the date; lines stay under 80 bytes. The check is
-mandoc: pages word for word and clean under `mandoc -T lint -W all`.
+files. Escaping: `\` as `\e`, `"` as `\(dq`, a leading `.` or `'` guarded by `\&`, `-` as `\-` (groff would make it a
+hyphen) but bare in the section, date, source and manual of `.TH`, so mandoc reads the date. Running text is broken at
+its spaces into source lines of at most 80 bytes, a longer word whole. The check is mandoc: pages word for word and
+clean under `mandoc -T lint -W all`.
 
 ## Rules
 
