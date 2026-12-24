@@ -16,6 +16,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `Completion.environ` holds no `ENSIGN_COMPLETE`, so a completer that starts a program with it (itself among them) gets that program's work: one built with ensign took the request for its own, and the same program ran the completer again without end.
 - A required group that is also in `conflicts` takes exactly one of its options whatever gives them: two given by the environment, or one given and one implied, are `Conflict`, where both were set.
+- A help or version flag whose short name is a digit is reached in a command with positionals: `-0` was taken for a negative number.
 - The fish script quotes a short option and takes `-?` as a flag alone: a help flag spelled `-?` stopped fish before 4 from reading its line, and matched every short option.
 - A manual page keeps the double quotes of an example, a program's name and a variable's: they were written as a macro's arguments, whose quotes roff removes.
 - `render` writes a count of any integer type: a signed one, or one wider than `usize`, did not compile.

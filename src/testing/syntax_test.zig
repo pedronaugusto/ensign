@@ -80,6 +80,17 @@ test "a negative number is a positional where no short option is a digit" {
     };
     const d = try support.parsed(Digits, &.{"-5"});
     try std.testing.expect(d.five);
+    const Asking = struct {
+        rest: []const []const u8 = &.{},
+        pub const spec: ensign.Spec(@This()) = .{
+            .version = "1.0",
+            .help = .{ .long = "help", .short = '0' },
+            .version_flag = .{ .long = "version", .short = '1' },
+            .options = .{ .rest = .{ .positional = true } },
+        };
+    };
+    try std.testing.expect(try ensign.parse(Asking, std.testing.allocator, &.{"-0"}, .{}) == .help);
+    try std.testing.expect(try ensign.parse(Asking, std.testing.allocator, &.{"-1"}, .{}) == .version);
 }
 
 test "empty arguments are positionals" {

@@ -208,7 +208,8 @@ Values are spelled `--name=value`, `--name value`, `-n value`, `-nvalue` or
 ends its cluster with it (`-abo out.txt`, `-aboout.txt`). A value is taken as
 it is, dashes included: `--output --` sets the output to `--`. A later value
 replaces an earlier one, and a list adds to its own. `--` ends options; `-` is a
-positional. Where no short option is a digit, `-5` is a positional too. Long
+positional. Where no short option is a digit (the help and version flags' among
+them), `-5` is a positional too. Long
 names are matched whole, never by a prefix.
 
 Positionals are taken in declaration order; a list positional takes the rest

@@ -114,9 +114,11 @@ fn walk(comptime T: type, comptime path: []const u8, comptime inherited: []const
     return .{Node{ .path = path, .entries = entries ++ inherited, .subs = subs, .positionals = positionals, .numbers = positionals.len != 0 and !digitShort(i, inherited) }} ++ below;
 }
 
-/// Whether a digit is a short option of the command or a global one above it.
+/// Whether a digit is a short option of the command, its help and version
+/// flags among them, or a global one above it.
 fn digitShort(comptime i: model.Info, comptime inherited: []const Entry) bool {
     for (i.options) |o| if (o.short) |c| if (std.ascii.isDigit(c)) return true;
+    for (model.builtins(i)) |f| if (f.short) |c| if (std.ascii.isDigit(c)) return true;
     for (inherited) |e| for (e.spellings) |spelling| {
         if (spelling.len == 2 and std.ascii.isDigit(spelling[1])) return true;
     };
@@ -265,4 +267,9 @@ test "nodes" {
     };
     try std.testing.expect((comptime nodes(Scale))[0].numbers);
     try std.testing.expect(!(comptime nodes(Digits))[1].numbers);
+    const Helped = struct {
+        by: i32,
+        pub const spec: @import("../spec.zig").Spec(@This()) = .{ .help = .{ .long = "help", .short = '0' }, .options = .{ .by = .{ .positional = true } } };
+    };
+    try std.testing.expect(!(comptime nodes(Helped))[0].numbers);
 }

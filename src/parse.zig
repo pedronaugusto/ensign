@@ -277,12 +277,16 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             break :blk lookup.Table(kvs);
         };
 
-        /// Whether a short option is a digit here or above, so that `-5`
-        /// cannot be read as a negative number.
+        /// Whether a short option is a digit here or above, the help and
+        /// version flags among them, so that `-5` cannot be read as a negative
+        /// number.
         const digit_shorts = blk: {
             @setEvalBranchQuota(text.branch_quota);
             var any = false;
             for (info.options) |o| if (o.short) |c| {
+                any = any or std.ascii.isDigit(c);
+            };
+            for (model.builtins(info)) |f| if (f.short) |c| {
                 any = any or std.ascii.isDigit(c);
             };
             if (Parent != void) any = any or Parent.digit_shorts_below;
