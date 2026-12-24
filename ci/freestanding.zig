@@ -1,6 +1,6 @@
 //! Parsing from a slice, help and completion scripts build for
-//! wasm32-freestanding in `zig build check-freestanding`: none of them needs
-//! an operating system.
+//! wasm32-freestanding in `bay check-freestanding`: none of them needs an
+//! operating system.
 const std = @import("std");
 const ensign = @import("ensign");
 const aegis = @import("aegis");

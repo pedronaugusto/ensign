@@ -1,5 +1,5 @@
 //! Parse cost on large declarations, measured through shakedown:
-//! `zig build bench`, or `parse [--smoke] [--row PREFIX]` from `zig-out/bench`.
+//! `bay bench`, or `parse [--smoke] [--row PREFIX]` from `zig-out/bench`.
 //!
 //! - wide: a command of 256 options of every kind, given 32 of them;
 //! - deep: eight subcommands nested, each with its own options;
