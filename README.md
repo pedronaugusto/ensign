@@ -413,9 +413,11 @@ program run against a stand-in on the search path, which answers with the key
 and the words it was given.
 
 `bay bench` times parsing in ReleaseFast: 32 options of a 256-option command,
-eight subcommands deep, a thousand list values, an unknown option among 256,
-and an ordinary command line and its help page. CI compiles the benchmarks and
-times nothing.
+eight subcommands deep, a thousand list values, an unknown option among 256, an
+ordinary command line and its help page, a value read by its own type,
+relations between options, a completion answered and a manual page.
+`bench/complete.zig` is a program to time from outside, its process started to
+answer one completion. CI compiles the benchmarks and times nothing.
 
 ## Licence
 
