@@ -152,6 +152,33 @@ test "render writes what the relations need, and the value parses back to itself
     try shake.check(std.testing.allocator, {}, roundTrip, .{ .cases = 2000 });
 }
 
+test "render writes the first of a required group that can be written" {
+    const Listen = struct {
+        token: ?[]const u8 = null,
+        hosts: []const []const u8 = &.{},
+        tls: bool = false,
+        cert: ?[]const u8 = null,
+        port: u16 = 80,
+        pub const spec: ensign.Spec(@This()) = .{
+            .required_groups = &.{&.{ .token, .hosts, .tls, .port }},
+            .requires = &.{.{ .option = .tls, .needs = &.{.cert} }},
+        };
+    };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    // The token is null, the list empty, and `--tls=false` needs a certificate.
+    const v = try support.parsed(Listen, &.{"--port=80"});
+    const args = try ensign.render(Listen, arena.allocator(), v);
+    try std.testing.expectEqual(@as(usize, 1), args.len);
+    try std.testing.expectEqualStrings("--port=80", args[0]);
+    const Login = struct {
+        token: ?[]const u8 = null,
+        password: ?[]const u8 = null,
+        pub const spec: ensign.Spec(@This()) = .{ .required_groups = &.{&.{ .token, .password }} };
+    };
+    try std.testing.expectError(error.Unrepresentable, ensign.render(Login, arena.allocator(), .{}));
+}
+
 test "a declaration without relations does no relation work" {
     var failing: std.testing.FailingAllocator = .init(std.testing.allocator, .{ .fail_index = 0 });
     const T = struct { a: bool = false, b: ?[]const u8 = null };

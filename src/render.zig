@@ -10,8 +10,9 @@ pub const RenderError = error{
     /// The value holds what no command line gives: a count below its
     /// default, a null or empty list where the default is not, a list item
     /// holding its delimiter, a positional after one that is null or empty,
-    /// two options of one conflict group away from their defaults, or an
-    /// option a relation needs given that holds null, zero or nothing.
+    /// two options of one conflict group away from their defaults, an option
+    /// another requires that holds null, zero or nothing, or a required group
+    /// none of whose options can be written.
     Unrepresentable,
     OutOfMemory,
 };
@@ -91,11 +92,11 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
 }
 
 /// Writes what the relations of `T` need for the arguments to parse back to
-/// `v`: an option a written one requires, the first of a required group none
-/// of whose options was written, and an option at a value other than the one
-/// a written option implies, each even at its default. Repeats until nothing
-/// more is needed, since what it writes may need more.
-fn relations(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), v: T, written: []bool) RenderError!void {
+/// `v`: an option a written one requires, the first that can be written of a
+/// required group none of whose options was, and an option at a value other
+/// than the one a written option implies, each even at its default. Repeats
+/// until nothing more is needed, since what it writes may need more.
+fn relations(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), v: T, written: *[model.info(T).options.len]bool) RenderError!void {
     const i = comptime model.info(T);
     const s = comptime i.specOf();
     if (s.requires.len == 0 and s.required_groups.len == 0 and s.implies.len == 0) return;
@@ -118,9 +119,11 @@ fn relations(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8)
                 break :blk false;
             };
             if (!any) {
-                const n = comptime at(i, @tagName(group[0]));
-                try forced(i.options[n], arena, out, @field(v, i.options[n].field));
-                written[n] = true;
+                const met = blk: {
+                    inline for (group) |f| if (try attempt(T, comptime at(i, @tagName(f)), arena, out, v, written)) break :blk true;
+                    break :blk false;
+                };
+                if (!met) return error.Unrepresentable;
                 changed = true;
             }
         }
@@ -168,23 +171,29 @@ fn environment(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u
     const i = comptime model.info(T);
     inline for (i.options, 0..) |o, n| {
         if (o.meta.env != null) {
-            if (!written[n]) {
-                const len = out.items.len;
-                const before = written.*;
-                given(T, n, arena, out, v, written) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    error.Unrepresentable => {
-                        out.shrinkRetainingCapacity(len);
-                        written.* = before;
-                    },
-                };
-            }
+            if (!written[n]) _ = try attempt(T, n, arena, out, v, written);
         }
     }
 }
 
+/// Writes option `n`, with what the relations then need, or nothing where
+/// that cannot be written; whether it was.
+fn attempt(comptime T: type, comptime n: usize, arena: Allocator, out: *std.ArrayList([]const u8), v: T, written: *[model.info(T).options.len]bool) error{OutOfMemory}!bool {
+    const len = out.items.len;
+    const before = written.*;
+    given(T, n, arena, out, v, written) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Unrepresentable => {
+            out.shrinkRetainingCapacity(len);
+            written.* = before;
+            return false;
+        },
+    };
+    return true;
+}
+
 /// Writes option `n`, with what the relations then need.
-fn given(comptime T: type, comptime n: usize, arena: Allocator, out: *std.ArrayList([]const u8), v: T, written: []bool) RenderError!void {
+fn given(comptime T: type, comptime n: usize, arena: Allocator, out: *std.ArrayList([]const u8), v: T, written: *[model.info(T).options.len]bool) RenderError!void {
     const o = comptime model.info(T).options[n];
     try forced(o, arena, out, @field(v, o.field));
     written[n] = true;

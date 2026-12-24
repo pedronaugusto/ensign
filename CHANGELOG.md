@@ -19,6 +19,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A help or version flag whose short name is a digit is reached in a command with positionals: `-0` was taken for a negative number.
 - The fish script quotes a short option and takes `-?` as a flag alone: a help flag spelled `-?` stopped fish before 4 from reading its line, and matched every short option.
 - A manual page keeps the double quotes of an example, a program's name and a variable's: they were written as a macro's arguments, whose quotes roff removes.
+- `render` writes the first option of a required group that can be written: where the first held null and another its default, the value was `Unrepresentable`, though `--port=80` had given it.
 - `render` writes a count of any integer type: a signed one, or one wider than `usize`, did not compile.
 - `render` writes a false flag that has no `--no-` form as `--name=false`, which parses to it, where it was `Unrepresentable`.
 - `render` refuses a list item of any type whose text holds the list's delimiter, as it refused text alone.
