@@ -156,7 +156,7 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
                 \\compadd() {{ [[ $1 == -- ]] && shift; local v; for v in "$@"; do [[ $v == ${{ensign_cur}}* ]] && ensign_out+=("$ensign_iprefix$v"); done }}
                 \\_files() {{ local f; for f in ${{ensign_cur}}*(N); do [[ $1 == -/ && ! -d $f ]] && continue; ensign_out+=("$f"); done }}
                 \\_command_names() {{ [[ -n $PATH ]] && ensign_out+=('<commands>') }}
-                \\compset() {{ if [[ $1 == -P ]]; then ensign_iprefix="${{ensign_cur%%=*}}="; ensign_cur="${{ensign_cur#*=}}"; fi }}
+                \\compset() {{ if [[ $2 == 1 ]]; then ensign_iprefix="${{ensign_cur%%=*}}="; ensign_cur="${{ensign_cur#*=}}"; else ensign_iprefix="${{ensign_cur%=*}}="; ensign_cur="${{ensign_cur##*=}}"; fi }}
                 \\source ./script
                 \\[[ $ensign_compdef == "_ensign_{s} {s}" ]] || print -ru2 -- "compdef was given '$ensign_compdef'"
                 \\fpath=($PWD/functions $fpath)

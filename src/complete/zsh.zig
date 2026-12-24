@@ -64,7 +64,8 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\    if [[ $cur == --*=* ]]; then
         \\        opt="${cur%%=*}"
         \\        value="${cur#*=}"
-        \\        compset -P '*='
+        \\        # Up to the first `=`: without the 1, up to the last.
+        \\        compset -P 1 '*='
         \\    fi
         \\    while (( i < CURRENT )); do
         \\        word="${(Q)words[i]}"
