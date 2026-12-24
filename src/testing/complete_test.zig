@@ -91,6 +91,7 @@ const cases = [_]shells.Case{
     .{ .line = "tool build --out x light be", .want = "beta.zig" },
     .{ .line = "tool build dark alpha.txt be", .want = "beta.zig" },
     .{ .line = "tool build -- li", .want = "light" },
+    .{ .line = "tool build -- --color=n", .want = "" },
     .{ .line = "tool -q build --color never d", .want = "dark" },
     .{ .line = "tool remote ", .want = "add remove" },
     .{ .line = "tool remote add -", .want = "--color --force --help --no-pager --pager --shade -f -h" },

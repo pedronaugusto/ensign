@@ -12,6 +12,11 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
     try w.writeAll("    param($wordToComplete, $commandAst, $cursorPosition)\n");
     try lookups(nodes, w);
     try w.writeAll(
+        \\    # Whether a word the command $at does not read as its option, after $n positionals, begins its raw arguments.
+        \\    function Test-EnsignRaw([string]$at, [int]$n) {
+        \\        $index = Get-EnsignKind "${at}:raw"
+        \\        return ($index -cne '' -and $n -ge [int]$index)
+        \\    }
         \\    $words = @($commandAst.CommandElements | Where-Object { $_.Extent.EndOffset -lt $cursorPosition } | ForEach-Object { $_.Extent.Text })
         \\    $path = ''
         \\    $pending = ''
@@ -22,17 +27,24 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\        if ($pending) { $pending = ''; continue }
         \\        if ($done) { $count++; continue }
         \\        if ($word -ceq '--') { $done = $true }
-        \\        elseif ($word -clike '--*=*') { }
-        \\        elseif ($word -ceq '-') { $count++ }
         \\        elseif ($word.StartsWith('--')) {
-        \\            $kind = Get-EnsignKind "${path}:$word"
-        \\            if ($kind -and $kind -cne 'flag') { $pending = $word }
+        \\            $equals = $word.IndexOf('=')
+        \\            $name = if ($equals -ge 0) { $word.Substring(0, $equals) } else { $word }
+        \\            $kind = Get-EnsignKind "${path}:$name"
+        \\            if (-not $kind) { if (Test-EnsignRaw $path $count) { $done = $true; $count++ } }
+        \\            elseif ($kind -cne 'flag' -and $equals -lt 0) { $pending = $word }
         \\        }
-        \\        elseif ($word -match '^-\.?[0-9]' -and (Get-EnsignKind "${path}:-#")) { $count++ }
-        \\        elseif ($word.StartsWith('-')) {
+        \\        elseif ($word -match '^-\.?[0-9]' -and (Get-EnsignKind "${path}:-#")) {
+        \\            if (Test-EnsignRaw $path $count) { $done = $true }
+        \\            $count++
+        \\        }
+        \\        elseif ($word.Length -gt 1 -and $word.StartsWith('-')) {
         \\            for ($k = 1; $k -lt $word.Length; $k++) {
         \\                $kind = Get-EnsignKind ("${path}:-" + $word[$k])
-        \\                if ($kind -and $kind -cne 'flag') {
+        \\                if (-not $kind) {
+        \\                    if ($k -eq 1 -and (Test-EnsignRaw $path $count)) { $done = $true; $count++; break }
+        \\                }
+        \\                elseif ($kind -cne 'flag') {
         \\                    if ($k -eq $word.Length - 1) { $pending = $word }
         \\                    break
         \\                }
@@ -40,7 +52,10 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\        }
         \\        else {
         \\            $next = Get-EnsignSub "${path}:$word"
-        \\            if ($null -ne $next) { $path = $next; $count = 0 } else { $count++ }
+        \\            if ($null -ne $next) { $path = $next; $count = 0; continue }
+        \\            # What follows an external command is as given too.
+        \\            if ((Get-EnsignKind "${path}:external") -or (Test-EnsignRaw $path $count)) { $done = $true }
+        \\            $count++
         \\        }
         \\    }
         \\    $cur = [string]$wordToComplete
@@ -123,6 +138,8 @@ fn lookups(nodes: []const Node, w: *Writer) Writer.Error!void {
             try w.print("            '{s}:{s}' {{ return '{s}' }}\n", .{ node.path, spelling, tree.kindName(e.kind) });
         };
         if (node.numbers) try w.print("            '{s}:-#' {{ return '{s}' }}\n", .{ node.path, tree.number });
+        if (node.raw) |index| try w.print("            '{s}:raw' {{ return '{d}' }}\n", .{ node.path, index });
+        if (node.external) try w.print("            '{s}:external' {{ return '{s}' }}\n", .{ node.path, tree.external_name });
         for (node.positionals, 0..) |p, n| {
             if (p.list) continue;
             try w.print("            '{s}:#{d}' {{ return '{s}' }}\n", .{ node.path, n, tree.kindName(p.kind) });

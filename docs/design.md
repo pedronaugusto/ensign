@@ -53,7 +53,8 @@ default). A missing need is `MissingOption` with the problem `required_by` or `m
 
 Scripts are static and hold the whole tree: each finds the command the line is in by skipping options and their
 values as the parser does, then offers spellings, subcommands, enum values, or files, directories and programs where
-a `hint` says so. Options, subcommands and enum values never start the program.
+a `hint` says so. The walk ends its reading of options and subcommands where the parser does: at `--`, at the name of an
+external command, and where a raw positional begins. Options, subcommands and enum values never start the program.
 
 Where only the program knows the values, a field's `complete` (or its type's `ensign_value.complete`; the field's
 wins) answers. The script runs the command as typed with `ENSIGN_COMPLETE=1:<key>`, the words before the cursor and

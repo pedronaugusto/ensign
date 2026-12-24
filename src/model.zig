@@ -362,7 +362,7 @@ fn optionNamed(comptime i: Info, comptime f: anytype, comptime relation: []const
 }
 
 /// The names that set `o` false: `no-` before each of a negatable flag's.
-fn negations(comptime o: Opt) []const []const u8 {
+pub fn negations(comptime o: Opt) []const []const u8 {
     if (o.kind != .flag or !o.meta.negatable) return &.{};
     var out: []const []const u8 = &.{};
     for (.{o.long} ++ o.aliases) |name| out = out ++ .{"no-" ++ name};

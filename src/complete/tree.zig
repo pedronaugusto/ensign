@@ -65,6 +65,13 @@ pub const Node = struct {
     /// An argument such as `-5` or `-.5` is a positional there, as the parser
     /// takes it. The scripts look it up as `path:-#`, which no option spells.
     numbers: bool,
+    /// The index of the positional that takes every argument as given, from
+    /// the first the command does not read as its option. The scripts look it
+    /// up as `path:raw`.
+    raw: ?usize = null,
+    /// A name no subcommand has is a command found at run time, and what
+    /// follows it is as given. The scripts look it up as `path:external`.
+    external: bool = false,
 };
 
 /// Every command of `T`'s tree, the root first.
@@ -82,8 +89,10 @@ fn walk(comptime T: type, comptime path: []const u8, comptime inherited: []const
         entries = entries ++ .{e};
         if (o.meta.global) globals = globals ++ .{e};
         if (o.kind == .flag and o.meta.negatable) {
+            var spellings: []const []const u8 = &.{};
+            for (model.negations(o)) |name| spellings = spellings ++ .{"--" ++ name};
             const negation: Entry = .{
-                .spellings = &.{"--no-" ++ o.long},
+                .spellings = spellings,
                 .offered = if (o.shows_negation and !o.meta.hidden) &.{"--no-" ++ o.long} else &.{},
                 .kind = .flag,
                 .help = firstLine(o.meta.help),
@@ -100,7 +109,10 @@ fn walk(comptime T: type, comptime path: []const u8, comptime inherited: []const
     }
     var subs: []const Sub = &.{};
     var below: []const Node = &.{};
-    if (i.commands) |c| for (c.list) |sub| if (!sub.external) {
+    var external = false;
+    if (i.commands) |c| for (c.list) |sub| if (sub.external) {
+        external = true;
+    } else {
         const child = if (path.len == 0) sub.name else path ++ " " ++ sub.name;
         const help = if (sub.meta.help.len != 0) sub.meta.help else if (sub.Payload == void) "" else model.info(sub.Payload).specOf().about;
         subs = subs ++ .{Sub{ .name = sub.name, .aliases = sub.aliases, .help = firstLine(help), .hidden = sub.meta.hidden, .path = child }};
@@ -110,8 +122,20 @@ fn walk(comptime T: type, comptime path: []const u8, comptime inherited: []const
             walk(sub.Payload, child, globals);
     };
     var positionals: []const Positional = &.{};
-    for (i.positionals) |p| positionals = positionals ++ .{Positional{ .kind = kindOf(p), .values = valuesOf(p), .list = p.kind == .list, .completer = completerOf(p) }};
-    return .{Node{ .path = path, .entries = entries ++ inherited, .subs = subs, .positionals = positionals, .numbers = positionals.len != 0 and !digitShort(i, inherited) }} ++ below;
+    var raw: ?usize = null;
+    for (i.positionals) |p| {
+        positionals = positionals ++ .{Positional{ .kind = kindOf(p), .values = valuesOf(p), .list = p.kind == .list, .completer = completerOf(p) }};
+        if (p.meta.raw) raw = p.index;
+    }
+    return .{Node{
+        .path = path,
+        .entries = entries ++ inherited,
+        .subs = subs,
+        .positionals = positionals,
+        .numbers = positionals.len != 0 and !digitShort(i, inherited),
+        .raw = raw,
+        .external = external,
+    }} ++ below;
 }
 
 /// Whether a digit is a short option of the command, its help and version
@@ -233,6 +257,9 @@ pub fn writeIdentifier(w: *std.Io.Writer, name: []const u8) std.Io.Writer.Error!
 /// What the scripts name the kind of `path:-#` where `Node.numbers` holds.
 pub const number = "number";
 
+/// What the scripts name the kind of `path:external` where `Node.external` holds.
+pub const external_name = "external";
+
 /// The kinds as the scripts name them.
 pub fn kindName(kind: Kind) []const u8 {
     return @tagName(kind);
@@ -256,6 +283,27 @@ test "nodes" {
     try std.testing.expectEqualStrings("--no-release", all[1].entries[1].offered[0]);
     try std.testing.expectEqualStrings("--color", all[1].entries[all[1].entries.len - 1].spellings[0]);
     try std.testing.expectEqualStrings("stop", all[2].path);
+    const Wrap = struct {
+        pager: bool = true,
+        file: []const u8,
+        args: []const []const u8 = &.{},
+        pub const spec: @import("../spec.zig").Spec(@This()) = .{ .options = .{
+            .pager = .{ .aliases = &.{"paged"} },
+            .file = .{ .positional = true },
+            .args = .{ .positional = true, .raw = true },
+        } };
+    };
+    const Runner = struct {
+        command: union(enum) { wrap: Wrap, other: @import("../spec.zig").External },
+    };
+    const runner = comptime nodes(Runner);
+    try std.testing.expectEqual(2, runner.len);
+    try std.testing.expect(runner[0].external and !runner[1].external);
+    try std.testing.expectEqual(null, runner[0].raw);
+    try std.testing.expectEqual(1, runner[1].raw);
+    // The negation of an alias is a spelling the parser takes, never offered.
+    try std.testing.expectEqualStrings("--no-paged", runner[1].entries[1].spellings[1]);
+    try std.testing.expectEqual(1, runner[1].entries[1].offered.len);
     const Scale = struct {
         by: i32,
         pub const spec: @import("../spec.zig").Spec(@This()) = .{ .options = .{ .by = .{ .positional = true } } };

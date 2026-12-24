@@ -3,6 +3,7 @@
 const std = @import("std");
 const ensign = @import("../ensign.zig");
 const support = @import("support.zig");
+const shells = @import("shells.zig");
 
 const Build = struct {
     verbose: bool = false,
@@ -106,6 +107,30 @@ test "completions offer no external command by its placeholder" {
         try ensign.writeCompletion(Tool, shell, &w, "tool");
         try std.testing.expect(std.mem.find(u8, w.buffered(), "<step>") == null);
         try std.testing.expect(std.mem.find(u8, w.buffered(), "build") != null);
+    }
+}
+
+test "completions leave alone what is passed on as given" {
+    const cases = [_]shells.Case{
+        .{ .line = "tool bu", .want = "build" },
+        // `bench` is an external command: nothing after it is the tool's.
+        .{ .line = "tool bench bu", .want = "" },
+        .{ .line = "tool bench --j", .want = "" },
+        .{ .line = "tool bench build --v", .want = "" },
+        // The raw arguments begin at the first word `build` does not read.
+        .{ .line = "tool build f --v", .want = "--verbose" },
+        .{ .line = "tool build f -v --j", .want = "--jobs" },
+        .{ .line = "tool build f x --v", .want = "" },
+        .{ .line = "tool build f - --v", .want = "" },
+        .{ .line = "tool build f -x --v", .want = "" },
+        .{ .line = "tool build f --seed=7 --v", .want = "" },
+        .{ .line = "tool build f --jobs=2 --v", .want = "--verbose" },
+    };
+    inline for (.{ .bash, .zsh, .fish, .powershell }) |shell| {
+        shells.check(Tool, shell, "tool", &cases) catch |err| switch (err) {
+            error.SkipZigTest => {},
+            else => return err,
+        };
     }
 }
 

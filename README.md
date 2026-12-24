@@ -270,7 +270,9 @@ columns at most.
 Completion scripts hold the whole command tree. Each finds the subcommand the
 line is in by skipping options and their values as the parser does, then offers
 that command's options, subcommands, enum values, or files, directories or
-programs where the declaration hints at them; an aegis value is free text. A
+programs where the declaration hints at them; an aegis value is free text. Once
+an `External` command is named or a `raw` positional has begun, what follows is
+as given, and no option or subcommand of the program is offered. A
 candidate or a path the shell would read as more than one word is inserted
 quoted. The bash script runs on bash 3.2 and later.
 

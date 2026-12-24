@@ -53,6 +53,11 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\        REPLY="$REPLY$c"
         \\    done
         \\}
+        \\# Whether a word the command $ensign_path does not read as its option begins its raw arguments, all taken as given.
+        \\_ensign_<id>_raw() {
+        \\    _ensign_<id>_kind "${ensign_path}:raw"
+        \\    [[ -n $REPLY ]] && (( count >= REPLY ))
+        \\}
         \\_ensign_<id>() {
         \\    emulate -L zsh
         \\    local cur value word ensign_path= pending= opt= REPLY
@@ -61,12 +66,6 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\    _ensign_<id>_plain "${words[CURRENT]}"
         \\    cur="$REPLY"
         \\    value="$REPLY"
-        \\    if [[ $cur == --*=* ]]; then
-        \\        opt="${cur%%=*}"
-        \\        value="${cur#*=}"
-        \\        # Up to the first `=`: without the 1, up to the last.
-        \\        compset -P 1 '*='
-        \\    fi
         \\    while (( i < CURRENT )); do
         \\        word="${(Q)words[i]}"
         \\        (( i++ ))
@@ -74,28 +73,45 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\        if (( done )); then (( count++ )); continue; fi
         \\        case "$word" in
         \\            --) done=1 ;;
-        \\            --*=*) ;;
-        \\            -) (( count++ )) ;;
         \\            --*)
-        \\                _ensign_<id>_kind "${ensign_path}:$word"
-        \\                if [[ -n $REPLY && $REPLY != flag ]]; then pending="$word"; fi ;;
-        \\            -*)
+        \\                _ensign_<id>_kind "${ensign_path}:${word%%=*}"
+        \\                if [[ -z $REPLY ]]; then
+        \\                    if _ensign_<id>_raw; then done=1; (( count++ )); fi
+        \\                elif [[ $REPLY != flag && $word != *=* ]]; then pending="$word"; fi ;;
+        \\            -?*)
         \\                _ensign_<id>_kind "${ensign_path}:-#"
-        \\                if [[ $REPLY == number && ( $word == -[0-9]* || $word == -.[0-9]* ) ]]; then (( count++ )); continue; fi
+        \\                if [[ $REPLY == number && ( $word == -[0-9]* || $word == -.[0-9]* ) ]]; then
+        \\                    if _ensign_<id>_raw; then done=1; fi
+        \\                    (( count++ ))
+        \\                    continue
+        \\                fi
         \\                k=2
         \\                while (( k <= ${#word} )); do
         \\                    _ensign_<id>_kind "${ensign_path}:-${word[k]}"
-        \\                    if [[ -n $REPLY && $REPLY != flag ]]; then
+        \\                    if [[ -z $REPLY ]]; then
+        \\                        if (( k == 2 )) && _ensign_<id>_raw; then done=1; (( count++ )); break; fi
+        \\                    elif [[ $REPLY != flag ]]; then
         \\                        if (( k == ${#word} )); then pending="-${word[k]}"; fi
         \\                        break
         \\                    fi
         \\                    (( k++ ))
         \\                done ;;
         \\            *)
-        \\                if _ensign_<id>_sub "${ensign_path}:$word"; then ensign_path="$REPLY"; count=0; else (( count++ )); fi ;;
+        \\                if _ensign_<id>_sub "${ensign_path}:$word"; then ensign_path="$REPLY"; count=0; continue; fi
+        \\                # What follows an external command is as given too.
+        \\                _ensign_<id>_kind "${ensign_path}:external"
+        \\                if [[ $REPLY == external ]] || _ensign_<id>_raw; then done=1; fi
+        \\                (( count++ )) ;;
         \\        esac
         \\    done
-        \\    if [[ -n $pending ]]; then opt="$pending"; fi
+        \\    if [[ -n $pending ]]; then
+        \\        opt="$pending"
+        \\    elif (( ! done )) && [[ $cur == --*=* ]]; then
+        \\        opt="${cur%%=*}"
+        \\        value="${cur#*=}"
+        \\        # Up to the first `=`: without the 1, up to the last.
+        \\        compset -P 1 '*='
+        \\    fi
         \\    if [[ -n $opt ]]; then _ensign_<id>_complete "${ensign_path}:$opt"; return; fi
         \\    if (( ! done )) && [[ $cur == -* ]]; then
         \\        _ensign_<id>_described "options:${ensign_path}"
