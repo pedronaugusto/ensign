@@ -68,10 +68,10 @@ pub fn programName(path: []const u8) []const u8 {
 /// Parses the process's arguments, or answers for the program: `--help`
 /// and `--version` print to standard output and exit 0, a completion
 /// script's request is answered there too (1 and a message on standard error
-/// when the completer fails), and a mistake
-/// prints its message and usage to standard error and exits 2. Help wraps
-/// to the terminal, at most `max_width` columns. Lists and decoded arguments
-/// live in the process's arena.
+/// when the completer fails), and a mistake prints its message and usage to
+/// standard error and exits 2. Help wraps to the terminal, at most
+/// `max_width` columns. Lists and decoded arguments live in the process's
+/// arena.
 pub fn parseOrExit(comptime T: type, init: std.process.Init) T {
     var diagnostic: Diagnostic = .{};
     const outcome = parseArgs(T, init.arena.allocator(), init.minimal.args, .{

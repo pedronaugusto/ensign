@@ -63,8 +63,8 @@ fn ofFamily(f: Family) Kind {
 
 /// The aegis scalar `V` is, or null, from whichever copy of aegis made it.
 /// A contract other than 1, the one this ensign reads, does not compile:
-/// its fields or functions may have changed. An `Instant` (a point on a clock), `Bits` and an id `Counter` have no
-/// command-line text.
+/// its fields or functions may have changed. An `Instant` (a point on a
+/// clock), `Bits` and an id `Counter` have no command-line text.
 pub fn family(comptime V: type) ?Family {
     switch (@typeInfo(V)) {
         .@"struct", .@"enum" => {},

@@ -15,9 +15,9 @@ whose checked scalars are values a command line gives.
 
 ## Stability
 
-ensign is 0.x and tracks Zig 0.17.x. A breaking change comes only in a minor release
-(0.3 to 0.4), with a CHANGELOG entry saying what changed and what to write instead; a
-patch release never breaks.
+ensign is 0.x and tracks Zig 0.17.x. A breaking change comes only in a minor
+release (0.3 to 0.4), with a CHANGELOG entry saying what changed and what to
+write instead; a patch release never breaks.
 
 ## Usage
 
@@ -207,19 +207,19 @@ Values are spelled `--name=value`, `--name value`, `-n value`, `-nvalue` or
 `-n=value`. Short flags cluster (`-abc`), and a short option that takes a value
 ends its cluster with it (`-abo out.txt`, `-aboout.txt`). A value is taken as
 it is, dashes included: `--output --` sets the output to `--`. A later value
-replaces an earlier one, and a list adds to its own. `--` ends options; `-` is a
-positional. Where no short option is a digit (the help and version flags' among
-them), `-5` is a positional too. Long
-names are matched whole, never by a prefix.
+replaces an earlier one, and a list adds to its own. `--` ends options; `-` is
+a positional. Where no short option is a digit (the help and version flags'
+among them), `-5` is a positional too. Long names are matched whole, never by a
+prefix.
 
 Positionals are taken in declaration order; a list positional takes the rest
 and comes last, and a command with subcommands has none. With `raw = true`, a
 list of text takes every argument from the first the command does not read as
 one of its options, dashes and `--` included, as a program that wraps another
 passes them on (`bay build -Doptimize=ReleaseSafe`); a `--` before them is
-dropped. A subcommand's own
-options follow its name. An option with `global = true` is accepted below its
-command too, and its value stays in the command that declares it.
+dropped. A subcommand's own options follow its name. An option with
+`global = true` is accepted below its command too, and its value stays in the
+command that declares it.
 
 An option with `env` reads that variable when the command line does not give
 it: the command line wins over the environment, and the environment over the
@@ -227,14 +227,15 @@ default. An empty variable counts as unset. Options in a `conflicts` group may
 not be given together on the command line, and a value from the environment is
 dropped when the command line gives another of its group.
 
-Three more relations are declared beside `conflicts`. `requires` says an
-option needs others: with `.requires = &.{.{ .option = .key, .needs =
-&.{.cert} }}`, `--key` without `--cert` is refused with `'--key' needs '--cert
-<CERT>'`. A `required_groups` entry needs at least one of its options (and,
-also in `conflicts`, exactly one, whatever gives it). `implies` sets values when an option is
-given: `.{ .option = .ci, .sets = .{ .color = .never, .progress = false } }`.
-Given means the command line or the environment, and an implied option implies
-in turn. The command line wins over the environment, the environment over an
+Three more relations are declared beside `conflicts`. `requires` says an option
+needs others: with `.requires = &.{.{ .option = .key, .needs = &.{.cert} }}`,
+`--key` without `--cert` is refused with `'--key' needs '--cert <CERT>'`. A
+`required_groups` entry needs at least one of its options (and, also in
+`conflicts`, exactly one, whatever gives it). `implies` sets values when an
+option is given:
+`.{ .option = .ci, .sets = .{ .color = .never, .progress = false } }`. Given
+means the command line or the environment, and an implied option implies in
+turn. The command line wins over the environment, the environment over an
 implied value, and that over the default. Help shows `[requires: --cert]` and
 `[implies: --color=never, --no-progress]` beside the option, and a required
 group on the usage line as `<--token|--password>`; `render` writes what a
@@ -252,11 +253,10 @@ to change.
 Each command is a type the compiler builds. Long names and subcommands are
 looked up in tables built at compile time: a few names are compared in turn,
 more by one hash and usually one comparison. Each option's code is its own
-branch. The parse walks the
-arguments once and allocates only the lists a value holds; text borrows from
-the arguments. Unknown names are answered with the nearest known one by edit
-distance (insertions, deletions, substitutions and swaps of neighbours), when at
-most a third of it differs.
+branch. The parse walks the arguments once and allocates only the lists a value
+holds; text borrows from the arguments. Unknown names are answered with the
+nearest known one by edit distance (insertions, deletions, substitutions and
+swaps of neighbours), when at most a third of it differs.
 
 Help is generated from the same declaration: the usage line, the description,
 commands, positionals and options by section with their defaults, variables and
