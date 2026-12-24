@@ -88,7 +88,9 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         \\    fi
         \\    _ensign_<id>_complete "${ensign_path}:#$count"
         \\}
-        \\if [[ $zsh_eval_context[-1] == loadautofunc ]]; then
+        \\# Loaded from fpath, this file is the body of the completion function: `loadautofunc` the first time it is
+        \\# called, `shfunc` every time after. Sourced or evaluated, it registers the function.
+        \\if [[ $zsh_eval_context[-1] == loadautofunc || $zsh_eval_context[-1] == shfunc ]]; then
         \\    _ensign_<id> "$@"
         \\else
         \\    compdef _ensign_<id>

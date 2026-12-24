@@ -398,7 +398,8 @@ gives.
 
 The completion scripts run in the real shells, against the same cases: bash
 on Linux in CI, where its absence fails the run, and zsh, fish and PowerShell
-wherever they are installed; a shell that is missing elsewhere is skipped. Each
+wherever they are installed; a shell that is missing elsewhere is skipped. zsh
+runs each case with the script sourced and loaded from `fpath`. Each
 runs with a scratch home and no profile or rc file. The scripts that ask the
 program run against a stand-in on the search path, which answers with the key
 and the words it was given.

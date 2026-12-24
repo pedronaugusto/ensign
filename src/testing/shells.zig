@@ -39,8 +39,9 @@ pub fn required(shell: Shell) bool {
 
 /// Writes the script for `T` and a driver for `cases` into a scratch
 /// directory holding `alpha.txt`, `beta.zig`, `my file.txt` and `sub/`, runs
-/// the shell there, and checks each case's candidates. Skips when the shell
-/// is not installed, unless it is required.
+/// the shell there, and checks each case's candidates. zsh is asked twice for
+/// each: sourced, and loaded from `fpath`. Skips when the shell is not
+/// installed, unless it is required.
 pub fn check(comptime T: type, shell: Shell, name: []const u8, cases: []const Case) !void {
     return checkWith(T, shell, name, cases, null);
 }
@@ -70,6 +71,14 @@ pub fn checkWith(comptime T: type, shell: Shell, name: []const u8, cases: []cons
     defer script.deinit();
     try ensign.writeCompletion(T, shell, &script.writer, name);
     try tmp.dir.writeFile(io, .{ .sub_path = if (shell == .powershell) "script.ps1" else "script", .data = script.written() });
+
+    if (shell == .zsh) {
+        // The same script where zsh loads a completion function from.
+        try tmp.dir.createDir(io, "functions", .default_dir);
+        const loaded = try gpa.print("functions/_{s}", .{name});
+        defer gpa.free(loaded);
+        try tmp.dir.writeFile(io, .{ .sub_path = loaded, .data = script.written() });
+    }
 
     var driver: std.Io.Writer.Allocating = .init(gpa);
     defer driver.deinit();
@@ -150,9 +159,19 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
                 \\compset() {{ if [[ $1 == -P ]]; then ensign_iprefix="${{ensign_cur%%=*}}="; ensign_cur="${{ensign_cur#*=}}"; fi }}
                 \\source ./script
                 \\[[ $ensign_compdef == "_ensign_{s} {s}" ]] || print -ru2 -- "compdef was given '$ensign_compdef'"
-                \\t() {{ words=("$@"); CURRENT=$#words; ensign_cur="${{words[CURRENT]}}"; ensign_iprefix=; ensign_out=(); _ensign_{s}; print -r -- "${{(j: :)${{(@o)ensign_out}}}}" }}
+                \\fpath=($PWD/functions $fpath)
+                \\autoload -Uz _{s}
+                \\ask() {{ ensign_cur="${{words[CURRENT]}}"; ensign_iprefix=; ensign_out=(); $1; REPLY="${{(j: :)${{(@o)ensign_out}}}}" }}
+                \\t() {{
+                \\    local sourced REPLY
+                \\    words=("$@"); CURRENT=$#words
+                \\    ask _ensign_{s}; sourced="$REPLY"
+                \\    ask _{s}
+                \\    [[ $REPLY == "$sourced" ]] || print -ru2 -- "loaded from fpath: '$REPLY', sourced: '$sourced'"
+                \\    print -r -- "$sourced"
+                \\}}
                 \\
-            , .{ name, name, name });
+            , .{ name, name, name, name, name });
             for (cases) |case| if (case.only == null or case.only == shell) try words(w, "t", case.line, '\'');
         },
         .fish => {
