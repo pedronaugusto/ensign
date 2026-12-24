@@ -29,6 +29,10 @@ pub const Completion = struct {
     args: []const []const u8,
     io: std.Io,
     gpa: Allocator,
+    /// The program's environment without the request: a completer that
+    /// starts another program starts it with this map. One that inherits the
+    /// environment, or is given the request, takes it for its own where it
+    /// reads its command line with ensign, as this program itself would.
     environ: ?*const std.process.Environ.Map,
     out: *Writer,
     /// Why the completer could not answer, when it returned `error.Failed`.
@@ -80,8 +84,11 @@ pub const Request = struct {
         return completer(c);
     }
 
-    /// The completion this request answers into `out`.
-    pub fn completion(r: Request, io: std.Io, gpa: Allocator, environ: ?*const std.process.Environ.Map, out: *Writer) Completion {
+    /// The completion this request answers into `out`. The request's
+    /// variable, `ENSIGN_COMPLETE`, is removed from `environ`, which the
+    /// completer is given to start other programs with.
+    pub fn completion(r: Request, io: std.Io, gpa: Allocator, environ: ?*std.process.Environ.Map, out: *Writer) Completion {
+        if (environ) |map| _ = map.swapRemove(variable);
         return .{ .prefix = r.prefix, .args = r.args, .io = io, .gpa = gpa, .environ = environ, .out = out };
     }
 };

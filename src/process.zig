@@ -34,7 +34,8 @@ pub fn parseArgs(comptime T: type, arena: Allocator, args: std.process.Args, opt
     if (options.environ) |environ| if (environ.get(completer.variable)) |asked| {
         var words: std.ArrayList([]const u8) = .empty;
         while (it.next()) |arg| try words.append(arena, arg);
-        return .{ .complete = request(T, asked, words.items) };
+        // The request outlives the variable, which answering it removes from the map.
+        return .{ .complete = request(T, try arena.dupe(u8, asked), words.items) };
     };
     return parser.parseFrom(T, arena, &it, with);
 }

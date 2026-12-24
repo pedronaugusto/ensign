@@ -60,8 +60,9 @@ wins) answers. The script runs the command as typed with `ENSIGN_COMPLETE=1:<key
 then the word being completed; the program prints one candidate a line, a tab before its description. The key is
 already known to the script, so the program does not walk the line again. `1` is the protocol's version: a script and
 a program of different protocols refuse each other. `parseArgs` returns the request as `Outcome.complete`, the same
-shape as `.help` and `.version`. A completer that cannot answer calls `fail`; the message goes to standard error,
-which scripts discard and a person running the line by hand reads.
+shape as `.help` and `.version`. Answering it takes the variable out of the environment map the completer is given, so
+a program the completer starts with that map does not take the request for its own. A completer that cannot answer calls
+`fail`; the message goes to standard error, which scripts discard and a person running the line by hand reads.
 
 ## Manual pages
 

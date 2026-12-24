@@ -10,9 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A subcommand flag whose `--no-` form is a global option above it, a subcommand option spelled like the `--no-` form of a global flag, and an option spelled like the `--no-` form of a flag's alias do not compile: the command line could name only one of the two.
 - The help and version flags are checked as option names are: a `long` with a character a shell cannot hold, or a `short` that is no ASCII letter, digit or `?`, does not compile.
+- `ensign.CompletionRequest.completion` takes its `environ` as `?*std.process.Environ.Map`, not `?*const`: it removes `ENSIGN_COMPLETE` from the map. Give it the map the program holds (`init.environ_map`), or a copy.
 
 ### Fixed
 
+- `Completion.environ` holds no `ENSIGN_COMPLETE`, so a completer that starts a program with it (itself among them) gets that program's work: one built with ensign took the request for its own, and the same program ran the completer again without end.
 - A required group that is also in `conflicts` takes exactly one of its options whatever gives them: two given by the environment, or one given and one implied, are `Conflict`, where both were set.
 - The fish script quotes a short option and takes `-?` as a flag alone: a help flag spelled `-?` stopped fish before 4 from reading its line, and matched every short option.
 - A manual page keeps the double quotes of an example, a program's name and a variable's: they were written as a macro's arguments, whose quotes roff removes.

@@ -82,4 +82,29 @@ test "a completion script's request is the outcome when the environment asks" {
     var c = outcome.complete.completion(std.testing.io, arena.allocator(), &environ, &w);
     try outcome.complete.answer(&c);
     try std.testing.expectEqualStrings("--name\nx\tthe word completed\n", w.buffered());
+    try std.testing.expectEqualStrings(":--name", outcome.complete.key);
+}
+
+fn withEnvironment(c: *ensign.Completion) ensign.Completion.Error!void {
+    // What a program started with the map would find in its environment.
+    const environ = c.environ orelse return c.fail("no environment");
+    if (environ.get("ENSIGN_COMPLETE") != null) return c.fail("the environment still holds the request");
+    try c.add(environ.get("HOME") orelse "", "");
+}
+
+test "a completer's environment holds the variables but not the request" {
+    const Asked = struct {
+        name: []const u8 = "",
+        pub const spec: ensign.Spec(@This()) = .{ .options = .{ .name = .{ .complete = withEnvironment } } };
+    };
+    var environ: std.process.Environ.Map = .init(std.testing.allocator);
+    defer environ.deinit();
+    try environ.put("ENSIGN_COMPLETE", "1::--name");
+    try environ.put("HOME", "/home/me");
+    const request = ensign.completionRequest(Asked, "1::--name", &.{ "--name", "" });
+    var buffer: [128]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buffer);
+    var c = request.completion(std.testing.io, std.testing.allocator, &environ, &w);
+    try request.answer(&c);
+    try std.testing.expectEqualStrings("/home/me\n", w.buffered());
 }

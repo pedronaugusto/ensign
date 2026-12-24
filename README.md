@@ -297,7 +297,10 @@ subcommands and enum values never start the program. A completer that cannot
 answer says why with `fail`: the program exits 1 with the message on standard
 error, which the scripts discard and a person running the line by hand reads.
 The `1` is the protocol's version, so a script and a program of different
-protocols refuse each other.
+protocols refuse each other. A completer that starts another program gives it
+`c.environ`, the environment without `ENSIGN_COMPLETE`: a child that inherits
+the variable, and is built with ensign, would answer the request instead of
+doing its work.
 
 `writeManPage` writes a command's manual page in roff with the man(7) macros,
 which mandoc and groff both read: NAME, SYNOPSIS, DESCRIPTION, its commands,
