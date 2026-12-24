@@ -351,6 +351,7 @@ UTF-8 as `\xNN`.
 | `writeManPage(T, writer, options)` | Writes the manual page of the command at `options.command`, with its `section`, `date`, `source` and `manual` |
 | `commands(T)` | Every command's path of subcommand names, the root first |
 | `render(T, arena, value)` | The arguments that parse back to `value`, to start a child process with |
+| `stdout(io, buffer)`, `stderr(io, buffer)` | Writers of the standard streams that append where the stream stands, so `>> log` and `> log 2>&1` keep what is there, in order |
 | `terminalWidth(io, file, environ)` | The columns of the terminal a file writes to, null for no terminal, `Canceled` on a cancel |
 
 ## Scope
@@ -363,9 +364,10 @@ UTF-8 as `\xNN`.
 
 ## Platforms
 
-The tests run on Linux, macOS and Windows, and CI compiles ensign for x86_64 and
-aarch64 Linux (glibc and musl), macOS and Windows (GNU and MSVC), FreeBSD and
-NetBSD. Parsing from a slice, help and completion scripts need no operating
+The tests run on Linux, macOS and Windows. CI compiles ensign for Linux (x86_64
+with glibc and musl, aarch64 with glibc), Windows (x86_64 with the GNU and MSVC
+ABIs, aarch64 with GNU), macOS (x86_64 and aarch64), and FreeBSD and NetBSD on
+x86_64. Parsing from a slice, help and completion scripts need no operating
 system, and `bay check-freestanding` builds them for wasm32-freestanding;
 `parseOrExit`, `parseArgs` and `terminalWidth` read the process and its
 terminal.
