@@ -71,7 +71,8 @@ const Cli = struct {
 
 pub fn main(init: std.process.Init) !void {
     var buffer: [4096]u8 = undefined;
-    var stdout = std.Io.File.stdout().writer(init.io, &buffer);
+    // Written as a stream: `>> log` appends.
+    var stdout = ensign.stdout(init.io, &buffer);
     const out = &stdout.interface;
     // --- README:main ---
     // Help, the version and mistakes are answered here, and the program exits.
