@@ -6,11 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
 ### Breaking
 
 - A subcommand flag whose `--no-` form is a global option above it, a subcommand option spelled like the `--no-` form of a global flag, and an option spelled like the `--no-` form of a flag's alias do not compile: the command line could name only one of the two.
 - The help and version flags are checked as option names are: a `long` with a character a shell cannot hold, or a `short` that is no ASCII letter, digit or `?`, does not compile.
 - `ensign.CompletionRequest.completion` takes its `environ` as `?*std.process.Environ.Map`, not `?*const`: it removes `ENSIGN_COMPLETE` from the map. Give it the map the program holds (`init.environ_map`), or a copy.
+
+### Changed
+
+- Pins xenoglyph 0.7.0 and aegis 0.6.0.
 
 ### Fixed
 
