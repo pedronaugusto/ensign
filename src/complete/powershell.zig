@@ -11,125 +11,128 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
     try w.print("Register-ArgumentCompleter -Native -CommandName '{s}' -ScriptBlock {{\n", .{name});
     try w.writeAll("    param($wordToComplete, $commandAst, $cursorPosition)\n");
     try lookups(nodes, w);
-    try w.writeAll(
-        \\    # Whether a word the command $at does not read as its option, after $n positionals, begins its raw arguments.
-        \\    function Test-EnsignRaw([string]$at, [int]$n) {
-        \\        $index = Get-EnsignKind "${at}:raw"
-        \\        return ($index -cne '' -and $n -ge [int]$index)
-        \\    }
-        \\    $words = @($commandAst.CommandElements | Where-Object { $_.Extent.EndOffset -lt $cursorPosition } | ForEach-Object { $_.Extent.Text })
-        \\    $path = ''
-        \\    $pending = ''
-        \\    $done = $false
-        \\    $count = 0
-        \\    for ($i = 1; $i -lt $words.Count; $i++) {
-        \\        $word = $words[$i]
-        \\        if ($pending) { $pending = ''; continue }
-        \\        if ($done) { $count++; continue }
-        \\        if ($word -ceq '--') { $done = $true }
-        \\        elseif ($word.StartsWith('--')) {
-        \\            $equals = $word.IndexOf('=')
-        \\            $name = if ($equals -ge 0) { $word.Substring(0, $equals) } else { $word }
-        \\            $kind = Get-EnsignKind "${path}:$name"
-        \\            if (-not $kind) { if (Test-EnsignRaw $path $count) { $done = $true; $count++ } }
-        \\            elseif ($kind -cne 'flag' -and $equals -lt 0) { $pending = $word }
-        \\        }
-        \\        elseif ($word -match '^-\.?[0-9]' -and (Get-EnsignKind "${path}:-#")) {
-        \\            if (Test-EnsignRaw $path $count) { $done = $true }
-        \\            $count++
-        \\        }
-        \\        elseif ($word.Length -gt 1 -and $word.StartsWith('-')) {
-        \\            for ($k = 1; $k -lt $word.Length; $k++) {
-        \\                $kind = Get-EnsignKind ("${path}:-" + $word[$k])
-        \\                if (-not $kind) {
-        \\                    if ($k -eq 1 -and (Test-EnsignRaw $path $count)) { $done = $true; $count++; break }
-        \\                }
-        \\                elseif ($kind -cne 'flag') {
-        \\                    if ($k -eq $word.Length - 1) { $pending = $word }
-        \\                    break
-        \\                }
-        \\            }
-        \\        }
-        \\        else {
-        \\            $next = Get-EnsignSub "${path}:$word"
-        \\            if ($null -ne $next) { $path = $next; $count = 0; continue }
-        \\            # What follows an external command is as given too.
-        \\            if ((Get-EnsignKind "${path}:external") -or (Test-EnsignRaw $path $count)) { $done = $true }
-        \\            $count++
-        \\        }
-        \\    }
-        \\    $cur = [string]$wordToComplete
-        \\    $prefix = ''
-        \\    $key = ''
-        \\    if ($pending) {
-        \\        $last = $words[$words.Count - 1]
-        \\        $key = if ($last.StartsWith('--')) { "${path}:$last" } else { "${path}:-" + $last[$last.Length - 1] }
-        \\    }
-        \\    elseif (-not $done -and $cur -clike '--*=*') {
-        \\        $prefix = $cur.Substring(0, $cur.IndexOf('=') + 1)
-        \\        $key = "${path}:" + $cur.Substring(0, $cur.IndexOf('='))
-        \\        $cur = $cur.Substring($prefix.Length)
-        \\    }
-        \\    $results = [System.Collections.Generic.List[System.Management.Automation.CompletionResult]]::new()
-        \\    function Add-EnsignResult([string]$text, [string]$type, [string]$tip) {
-        \\        if ($text.StartsWith($cur, [System.StringComparison]::Ordinal)) {
-        \\            if (-not $tip) { $tip = $text }
-        \\            # PowerShell inserts the text as it is: one that is no plain word is quoted, every kind of single quote doubled.
-        \\            $insert = $prefix + $text
-        \\            $home_path = $type -clike 'Provider*' -and $insert -match '^~[/\\]'
-        \\            if ($insert.Substring([int]$home_path) -notmatch '^[\w./\\:+=-]+\z') {
-        \\                # Within quotes a `~` is no home directory.
-        \\                if ($home_path) { $insert = $HOME + $insert.Substring(1) }
-        \\                $insert = "'" + ($insert -replace "['\u2018-\u201B]", '$0$0') + "'"
-        \\            }
-        \\            $results.Add([System.Management.Automation.CompletionResult]::new($insert, $text, $type, $tip))
-        \\        }
-        \\    }
-        \\    function Add-EnsignValues([string]$valueKey) {
-        \\        switch -CaseSensitive (Get-EnsignKind $valueKey) {
-        \\            'values' { foreach ($v in @(Get-EnsignValues $valueKey)) { Add-EnsignResult $v 'ParameterValue' '' } }
-        \\            'command' { foreach ($c in @(Get-Command -CommandType Application -ErrorAction SilentlyContinue)) { Add-EnsignResult $c.Name 'Command' '' } }
-        \\            'program' {
-        \\                $rest = @($words | Select-Object -Skip 1)
-        \\                # Before 7.3, and in its Legacy mode still, PowerShell drops an empty argument unless it is quoted.
-        \\                $passing = [string](Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue)
-        \\                $typed = if ($cur -ceq '' -and ($passing -eq '' -or $passing -eq 'Legacy')) { '""' } else { $cur }
-        \\                $env:ENSIGN_COMPLETE = "1:$valueKey"
-        \\                try { $lines = @(& $words[0] @rest $typed 2>$null) } finally { Remove-Item Env:\ENSIGN_COMPLETE -ErrorAction SilentlyContinue }
-        \\                foreach ($line in $lines) {
-        \\                    $parts = ([string]$line).Split([char]9, 2)
-        \\                    Add-EnsignResult $parts[0] 'ParameterValue' $(if ($parts.Count -gt 1) { $parts[1] } else { '' })
-        \\                }
-        \\            }
-        \\            { $_ -ceq 'file' -or $_ -ceq 'directory' } {
-        \\                $cut = $cur.LastIndexOfAny([char[]]@('/', '\'))
-        \\                $dir = if ($cut -ge 0) { $cur.Substring(0, $cut + 1) } else { '' }
-        \\                $base = if ($dir) { $dir } else { '.' }
-        \\                foreach ($item in @(Get-ChildItem -LiteralPath $base -Force -ErrorAction SilentlyContinue)) {
-        \\                    if ($_ -ceq 'directory' -and -not $item.PSIsContainer) { continue }
-        \\                    $type = if ($item.PSIsContainer) { 'ProviderContainer' } else { 'ProviderItem' }
-        \\                    Add-EnsignResult ($dir + $item.Name) $type ''
-        \\                }
-        \\            }
-        \\        }
-        \\    }
-        \\    if ($key) { Add-EnsignValues $key }
-        \\    elseif (-not $done -and $cur.StartsWith('-')) {
-        \\        $offer = @(Get-EnsignOffer "options:$path")
-        \\        for ($n = 0; $n + 1 -lt $offer.Count; $n += 2) { Add-EnsignResult $offer[$n] 'ParameterName' $offer[$n + 1] }
-        \\    }
-        \\    else {
-        \\        $offer = @(Get-EnsignOffer "commands:$path")
-        \\        if (-not $done -and $offer.Count -gt 0) {
-        \\            for ($n = 0; $n + 1 -lt $offer.Count; $n += 2) { Add-EnsignResult $offer[$n] 'Command' $offer[$n + 1] }
-        \\        }
-        \\        else { Add-EnsignValues "${path}:#$count" }
-        \\    }
-        \\    $results
-        \\}
-        \\
-    );
+    try w.writeAll(completer);
 }
+
+/// The completer's body after its lookups: the walk of the line, then what it offers.
+const completer =
+    \\    # Whether a word the command $at does not read as its option, after $n positionals, begins its raw arguments.
+    \\    function Test-EnsignRaw([string]$at, [int]$n) {
+    \\        $index = Get-EnsignKind "${at}:raw"
+    \\        return ($index -cne '' -and $n -ge [int]$index)
+    \\    }
+    \\    $words = @($commandAst.CommandElements | Where-Object { $_.Extent.EndOffset -lt $cursorPosition } | ForEach-Object { $_.Extent.Text })
+    \\    $path = ''
+    \\    $pending = ''
+    \\    $done = $false
+    \\    $count = 0
+    \\    for ($i = 1; $i -lt $words.Count; $i++) {
+    \\        $word = $words[$i]
+    \\        if ($pending) { $pending = ''; continue }
+    \\        if ($done) { $count++; continue }
+    \\        if ($word -ceq '--') { $done = $true }
+    \\        elseif ($word.StartsWith('--')) {
+    \\            $equals = $word.IndexOf('=')
+    \\            $name = if ($equals -ge 0) { $word.Substring(0, $equals) } else { $word }
+    \\            $kind = Get-EnsignKind "${path}:$name"
+    \\            if (-not $kind) { if (Test-EnsignRaw $path $count) { $done = $true; $count++ } }
+    \\            elseif ($kind -cne 'flag' -and $equals -lt 0) { $pending = $word }
+    \\        }
+    \\        elseif ($word -match '^-\.?[0-9]' -and (Get-EnsignKind "${path}:-#")) {
+    \\            if (Test-EnsignRaw $path $count) { $done = $true }
+    \\            $count++
+    \\        }
+    \\        elseif ($word.Length -gt 1 -and $word.StartsWith('-')) {
+    \\            for ($k = 1; $k -lt $word.Length; $k++) {
+    \\                $kind = Get-EnsignKind ("${path}:-" + $word[$k])
+    \\                if (-not $kind) {
+    \\                    if ($k -eq 1 -and (Test-EnsignRaw $path $count)) { $done = $true; $count++; break }
+    \\                }
+    \\                elseif ($kind -cne 'flag') {
+    \\                    if ($k -eq $word.Length - 1) { $pending = $word }
+    \\                    break
+    \\                }
+    \\            }
+    \\        }
+    \\        else {
+    \\            $next = Get-EnsignSub "${path}:$word"
+    \\            if ($null -ne $next) { $path = $next; $count = 0; continue }
+    \\            # What follows an external command is as given too.
+    \\            if ((Get-EnsignKind "${path}:external") -or (Test-EnsignRaw $path $count)) { $done = $true }
+    \\            $count++
+    \\        }
+    \\    }
+    \\    $cur = [string]$wordToComplete
+    \\    $prefix = ''
+    \\    $key = ''
+    \\    if ($pending) {
+    \\        $last = $words[$words.Count - 1]
+    \\        $key = if ($last.StartsWith('--')) { "${path}:$last" } else { "${path}:-" + $last[$last.Length - 1] }
+    \\    }
+    \\    elseif (-not $done -and $cur -clike '--*=*') {
+    \\        $prefix = $cur.Substring(0, $cur.IndexOf('=') + 1)
+    \\        $key = "${path}:" + $cur.Substring(0, $cur.IndexOf('='))
+    \\        $cur = $cur.Substring($prefix.Length)
+    \\    }
+    \\    $results = [System.Collections.Generic.List[System.Management.Automation.CompletionResult]]::new()
+    \\    function Add-EnsignResult([string]$text, [string]$type, [string]$tip) {
+    \\        if ($text.StartsWith($cur, [System.StringComparison]::Ordinal)) {
+    \\            if (-not $tip) { $tip = $text }
+    \\            # PowerShell inserts the text as it is: one that is no plain word is quoted, every kind of single quote doubled.
+    \\            $insert = $prefix + $text
+    \\            $home_path = $type -clike 'Provider*' -and $insert -match '^~[/\\]'
+    \\            if ($insert.Substring([int]$home_path) -notmatch '^[\w./\\:+=-]+\z') {
+    \\                # Within quotes a `~` is no home directory.
+    \\                if ($home_path) { $insert = $HOME + $insert.Substring(1) }
+    \\                $insert = "'" + ($insert -replace "['\u2018-\u201B]", '$0$0') + "'"
+    \\            }
+    \\            $results.Add([System.Management.Automation.CompletionResult]::new($insert, $text, $type, $tip))
+    \\        }
+    \\    }
+    \\    function Add-EnsignValues([string]$valueKey) {
+    \\        switch -CaseSensitive (Get-EnsignKind $valueKey) {
+    \\            'values' { foreach ($v in @(Get-EnsignValues $valueKey)) { Add-EnsignResult $v 'ParameterValue' '' } }
+    \\            'command' { foreach ($c in @(Get-Command -CommandType Application -ErrorAction SilentlyContinue)) { Add-EnsignResult $c.Name 'Command' '' } }
+    \\            'program' {
+    \\                $rest = @($words | Select-Object -Skip 1)
+    \\                # Before 7.3, and in its Legacy mode still, PowerShell drops an empty argument unless it is quoted.
+    \\                $passing = [string](Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue)
+    \\                $typed = if ($cur -ceq '' -and ($passing -eq '' -or $passing -eq 'Legacy')) { '""' } else { $cur }
+    \\                $env:ENSIGN_COMPLETE = "1:$valueKey"
+    \\                try { $lines = @(& $words[0] @rest $typed 2>$null) } finally { Remove-Item Env:\ENSIGN_COMPLETE -ErrorAction SilentlyContinue }
+    \\                foreach ($line in $lines) {
+    \\                    $parts = ([string]$line).Split([char]9, 2)
+    \\                    Add-EnsignResult $parts[0] 'ParameterValue' $(if ($parts.Count -gt 1) { $parts[1] } else { '' })
+    \\                }
+    \\            }
+    \\            { $_ -ceq 'file' -or $_ -ceq 'directory' } {
+    \\                $cut = $cur.LastIndexOfAny([char[]]@('/', '\'))
+    \\                $dir = if ($cut -ge 0) { $cur.Substring(0, $cut + 1) } else { '' }
+    \\                $base = if ($dir) { $dir } else { '.' }
+    \\                foreach ($item in @(Get-ChildItem -LiteralPath $base -Force -ErrorAction SilentlyContinue)) {
+    \\                    if ($_ -ceq 'directory' -and -not $item.PSIsContainer) { continue }
+    \\                    $type = if ($item.PSIsContainer) { 'ProviderContainer' } else { 'ProviderItem' }
+    \\                    Add-EnsignResult ($dir + $item.Name) $type ''
+    \\                }
+    \\            }
+    \\        }
+    \\    }
+    \\    if ($key) { Add-EnsignValues $key }
+    \\    elseif (-not $done -and $cur.StartsWith('-')) {
+    \\        $offer = @(Get-EnsignOffer "options:$path")
+    \\        for ($n = 0; $n + 1 -lt $offer.Count; $n += 2) { Add-EnsignResult $offer[$n] 'ParameterName' $offer[$n + 1] }
+    \\    }
+    \\    else {
+    \\        $offer = @(Get-EnsignOffer "commands:$path")
+    \\        if (-not $done -and $offer.Count -gt 0) {
+    \\            for ($n = 0; $n + 1 -lt $offer.Count; $n += 2) { Add-EnsignResult $offer[$n] 'Command' $offer[$n + 1] }
+    \\        }
+    \\        else { Add-EnsignValues "${path}:#$count" }
+    \\    }
+    \\    $results
+    \\}
+    \\
+;
 
 fn lookups(nodes: []const Node, w: *Writer) Writer.Error!void {
     try w.writeAll("    function Get-EnsignKind([string]$key) {\n        switch -CaseSensitive -Exact ($key) {\n");
