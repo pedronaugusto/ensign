@@ -116,7 +116,7 @@ const cases = [_]shells.Case{
     .{ .line = "dyn checkout --branch ma", .want = "main maint" },
     .{ .line = "dyn checkout --branch=ma", .want = "--branch=main --branch=maint" },
     .{ .line = "dyn checkout -b ", .want = "key=1:checkout:-b+checkout+-b+ main maint", .fish = "key=1:checkout:--branch+checkout+-b+ main maint" },
-    .{ .line = "dyn --remote=o checkout x ", .want = "key=1:checkout:#1+--remote=o+checkout+x+ main maint", .fish = "key=1:checkout:#0+--remote=o+checkout+x+ main maint" },
+    .{ .line = "dyn --remote=o checkout x ", .want = "key=1:checkout:#1+--remote=o+checkout+x+ main maint", .fish = "key=1:checkout:#0+--remote=o+checkout+x+ main maint", .powershell = "'key=1:checkout:#1+--remote=o+checkout+x+' main maint" },
     .{ .line = "dyn checkout --sh", .want = "--shade" },
     .{ .line = "dyn checkout --shade ", .want = "dark light" },
 };

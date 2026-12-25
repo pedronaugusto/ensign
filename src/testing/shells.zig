@@ -9,8 +9,9 @@ const ensign = @import("../ensign.zig");
 pub const Case = struct {
     line: []const u8,
     want: []const u8,
-    /// What this shell offers instead, where it differs on its own terms.
+    /// What this shell offers instead, where it differs on its own terms: PowerShell quotes what is no plain word.
     fish: ?[]const u8 = null,
+    powershell: ?[]const u8 = null,
     /// The one shell the case is for, when the others see the line otherwise.
     only: ?Shell = null,
     /// The words bash and zsh hand over, bash with its own COMP_WORDBREAKS.
@@ -126,7 +127,11 @@ pub fn checkWith(comptime T: type, shell: Shell, name: []const u8, cases: []cons
     for (cases) |case| {
         if (case.only) |only| if (only != shell) continue;
         const got = std.mem.trimEnd(u8, lines.next() orelse "", "\r");
-        const want = if (shell == .fish) case.fish orelse case.want else case.want;
+        const want = switch (shell) {
+            .fish => case.fish orelse case.want,
+            .powershell => case.powershell orelse case.want,
+            .bash, .zsh => case.want,
+        };
         if (!std.mem.eql(u8, got, want)) {
             std.debug.print("{s}: completing '{s}'\n  want: '{s}'\n  got:  '{s}'\n", .{ executable(shell), case.line, want, got });
             return error.TestUnexpectedResult;
