@@ -95,6 +95,9 @@ pub fn dev(b: *std.Build, tools: type) void {
     b.getInstallStep().dependOn(&tests.step);
     b.getInstallStep().dependOn(&example.step);
 
+    // A project that depends on ensign by path, with no packages to fetch:
+    // the build a consumer gets.
+    tools.preflight.addConsumerCheck(b, p, .{ .package = "ensign", .program = p.path("ci/consumer.zig"), .modules = &.{"ensign"} });
     tools.preflight.addCi(b, p, .{
         .tests = test_step,
         // The completion tests require bash on Linux, the riscv64 machine's too.
@@ -109,9 +112,6 @@ pub fn dev(b: *std.Build, tools: type) void {
             .optimize = optimize,
         },
     });
-    // A project that depends on ensign by path, with no packages to fetch:
-    // the build a consumer gets.
-    tools.preflight.addConsumerCheck(b, p, .{ .package = "ensign", .program = p.path("ci/consumer.zig"), .modules = &.{"ensign"} });
 }
 
 /// Each rejected declaration and how its compile error ends.

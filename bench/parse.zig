@@ -169,20 +169,24 @@ const Context = struct {
     }
 
     fn wide(c: *Context, units: u64) Error!void {
-        for (0..units) |_| try c.parse(Wide, c.wide_args);
+        var done: u64 = 0;
+        while (done < units) : (done += 1) try c.parse(Wide, c.wide_args);
     }
 
     fn deep(c: *Context, units: u64) Error!void {
-        for (0..units) |_| try c.parse(Deep(8), c.deep_args);
+        var done: u64 = 0;
+        while (done < units) : (done += 1) try c.parse(Deep(8), c.deep_args);
     }
 
     fn lists(c: *Context, units: u64) Error!void {
-        for (0..units) |_| try c.parse(Wide, c.list_args);
+        var done: u64 = 0;
+        while (done < units) : (done += 1) try c.parse(Wide, c.list_args);
     }
 
     fn unknown(c: *Context, units: u64) Error!void {
         var diagnostic: ensign.Diagnostic = .{};
-        for (0..units) |_| {
+        var done: u64 = 0;
+        while (done < units) : (done += 1) {
             if (ensign.parse(Wide, c.gpa, &.{"--option-12x"}, .{ .diagnostic = &diagnostic })) |_| return error.Unexpected else |err| {
                 if (err != error.UnknownOption) return error.Unexpected;
                 std.mem.doNotOptimizeAway(&diagnostic);
@@ -191,31 +195,38 @@ const Context = struct {
     }
 
     fn small(c: *Context, units: u64) Error!void {
-        for (0..units) |_| try c.parse(Small, c.ordinary);
+        var done: u64 = 0;
+        while (done < units) : (done += 1) try c.parse(Small, c.ordinary);
     }
 
     fn help(c: *Context, units: u64) Error!void {
-        for (0..units) |_| try ensign.writeHelp(Small, &c.out.writer, "small", 80);
+        var done: u64 = 0;
+        while (done < units) : (done += 1) try ensign.writeHelp(Small, &c.out.writer, "small", 80);
     }
 
     fn custom(c: *Context, units: u64) Error!void {
-        for (0..units) |_| try c.parse(Custom, c.addresses);
+        var done: u64 = 0;
+        while (done < units) : (done += 1) try c.parse(Custom, c.addresses);
     }
 
     fn text(c: *Context, units: u64) Error!void {
-        for (0..units) |_| try c.parse(Text, c.addresses);
+        var done: u64 = 0;
+        while (done < units) : (done += 1) try c.parse(Text, c.addresses);
     }
 
     fn related(c: *Context, units: u64) Error!void {
-        for (0..units) |_| try c.parse(Related, c.related_args);
+        var done: u64 = 0;
+        while (done < units) : (done += 1) try c.parse(Related, c.related_args);
     }
 
     fn unrelated(c: *Context, units: u64) Error!void {
-        for (0..units) |_| try c.parse(Unrelated, c.related_args);
+        var done: u64 = 0;
+        while (done < units) : (done += 1) try c.parse(Unrelated, c.related_args);
     }
 
     fn complete(c: *Context, units: u64) Error!void {
-        for (0..units) |_| {
+        var done: u64 = 0;
+        while (done < units) : (done += 1) {
             const r = ensign.completionRequest(Checkout, "1:checkout:--branch", &.{ "-v", "checkout", "--force", "--branch", "ma" });
             var completion = r.completion(c.io, c.gpa, null, &c.out.writer);
             try r.answer(&completion);
@@ -223,7 +234,8 @@ const Context = struct {
     }
 
     fn man(c: *Context, units: u64) Error!void {
-        for (0..units) |_| try ensign.writeManPage(Small, &c.out.writer, .{ .date = "2026-10-25", .command = &.{"build"} });
+        var done: u64 = 0;
+        while (done < units) : (done += 1) try ensign.writeManPage(Small, &c.out.writer, .{ .date = "2026-10-25", .command = &.{"build"} });
     }
 };
 
