@@ -25,6 +25,7 @@ pub const ManOptions = struct {
     command: []const []const u8 = &.{},
 };
 
+/// What `writeManPage` can fail with.
 pub const ManError = Writer.Error || error{
     /// `command` names no command of the declaration.
     UnknownCommand,

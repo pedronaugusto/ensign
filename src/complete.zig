@@ -11,8 +11,10 @@ const fish = @import("complete/fish.zig");
 const powershell = @import("complete/powershell.zig");
 const Writer = std.Io.Writer;
 
+/// A shell `writeCompletion` writes a completion script for.
 pub const Shell = enum { bash, zsh, fish, powershell };
 
+/// What `writeCompletion` can fail with.
 pub const CompletionError = Writer.Error || error{
     /// The program's name holds a byte the scripts cannot carry: only
     /// letters, digits, `-`, `_`, `.` and `+` are allowed.

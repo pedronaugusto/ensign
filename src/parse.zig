@@ -49,6 +49,8 @@ pub const Error = error{
 /// What the parser answers itself, besides errors.
 const Request = error{ HelpRequested, VersionRequested };
 
+/// What parsing reads beside the arguments, and where it says why they were
+/// refused.
 pub const Options = struct {
     /// The program's name in help and messages; the declaration's `name`
     /// when null, and then "program".

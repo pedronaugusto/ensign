@@ -6,6 +6,7 @@ const spec = @import("spec.zig");
 const value = @import("value.zig");
 const Allocator = std.mem.Allocator;
 
+/// What writing a value back as arguments can fail with.
 pub const RenderError = error{
     /// The value holds what no command line gives: a count below its
     /// default, a null or empty list where the default is not, a list item
