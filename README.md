@@ -6,7 +6,7 @@ from that declaration at compile time, with no registration at run time.
 
 ## Install
 
-Requires Zig 0.17. Fetch with `zig fetch --save
+Requires Zig 0.17.1. Fetch with `zig fetch --save
 git+https://github.com/pedronaugusto/ensign`, then obtain the `ensign` module
 through `b.dependency` and add it to your executable's imports. ensign depends
 on [xenoglyph](https://github.com/pedronaugusto/xenoglyph), for the columns
@@ -406,7 +406,7 @@ terminal.
 
 ## Built with
 
-- [Zig](https://ziglang.org) 0.17.0 and its standard library; nothing is linked.
+- [Zig](https://ziglang.org) 0.17.1 and its standard library; nothing is linked.
 - [xenoglyph](https://github.com/pedronaugusto/xenoglyph) measures help in terminal columns, and [aegis](https://github.com/pedronaugusto/aegis) gives the checked integers, durations and sizes and their text.
 - [bay](https://github.com/pedronaugusto/bay) runs ensign's development. [preflight](https://github.com/pedronaugusto/preflight) (the source checks, the tests and CI) and [shakedown](https://github.com/pedronaugusto/shakedown) (properties, allocators and benchmarks) are dev dependencies through bay, which a project that depends on ensign never sees.
 
