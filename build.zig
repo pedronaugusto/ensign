@@ -75,13 +75,22 @@ pub fn dev(b: *std.Build, tools: type) void {
         .name = "usage",
         .root_module = b.createModule(.{ .root_source_file = p.path("examples/usage.zig"), .target = target, .optimize = optimize, .imports = &.{ .{ .name = "ensign", .module = module }, .{ .name = "aegis", .module = p.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") } } }),
     });
-    const examples = b.step("examples", "Build and run the usage example");
+    const examples = b.step("examples", "Build and run the examples");
     const run_example = b.addRunArtifact(example);
     run_example.addArgs(&.{ "--verbose", "build", "-j", "4", "--timeout=1m30s", "--target=x86_64-linux", "src/main.zig" });
     run_example.expectStdOutEqual("verbose=1 color=auto jobs=4 timeout=1m30s target=x86_64-linux files=1\n");
     examples.dependOn(&run_example.step);
     test_step.dependOn(examples);
     check.dependOn(&example.step);
+    const quickstart = b.addExecutable(.{
+        .name = "quickstart",
+        .root_module = b.createModule(.{ .root_source_file = p.path("examples/quickstart.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "ensign", .module = module }} }),
+    });
+    const run_quickstart = b.addRunArtifact(quickstart);
+    run_quickstart.addArgs(&.{ "-rj4", "src/main.zig" });
+    run_quickstart.expectStdOutEqual("jobs=4 release=true files=1\n");
+    examples.dependOn(&run_quickstart.step);
+    check.dependOn(&quickstart.step);
     // Parsing a slice, help and completions need no operating system.
     const freestanding = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
     const free_package = b.dependency("ensign", .{ .target = freestanding, .optimize = .small });
