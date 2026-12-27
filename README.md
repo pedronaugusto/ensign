@@ -6,12 +6,13 @@ from that declaration at compile time, with no registration at run time.
 
 ## Install
 
-Requires Zig 0.17.1. Fetch with `zig fetch --save
-git+https://github.com/pedronaugusto/ensign`, then obtain the `ensign` module
-through `b.dependency` and add it to your executable's imports. ensign depends
-on [xenoglyph](https://github.com/pedronaugusto/xenoglyph), for the columns
-text takes in a terminal, and [aegis](https://github.com/pedronaugusto/aegis),
-whose checked scalars are values a command line gives.
+Requires Zig 0.17.1. Fetch with
+`zig fetch --save "git+https://github.com/pedronaugusto/ensign#v0.5.0"`, then
+obtain the `ensign` module through `b.dependency` and add it to your
+executable's imports. ensign depends on
+[xenoglyph](https://github.com/pedronaugusto/xenoglyph), for the columns text
+takes in a terminal, and [aegis](https://github.com/pedronaugusto/aegis), whose
+checked scalars are values a command line gives.
 
 ## Stability
 
