@@ -51,6 +51,10 @@ pub fn Pages(comptime chain: []const type, comptime names: []const []const u8) t
             // Each section's rows, laid out against the widest left column of the page.
             inline for (sections) |section| {
                 try w.print("\n{s}:\n", .{section.heading});
+                if (section.help.len != 0) {
+                    _ = try text.wrap(w, section.help, 2, 0, width);
+                    try w.writeByte('\n');
+                }
                 inline for (section.rows) |row| try writeRow(w, row, comptime leftWidth(row), column, width);
             }
             if (s.examples.len != 0) {

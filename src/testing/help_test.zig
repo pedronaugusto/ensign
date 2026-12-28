@@ -189,3 +189,76 @@ test "help and the manual page show an option's aliases, and the hidden ones onl
     try std.testing.expect(v.color == .never and v.command != null);
     try support.fails(Renamed, &.{"--colou"}, error.UnknownOption, "renamed: unknown option '--colou'; did you mean '--color'?");
 }
+
+/// Options and commands under headings the declaration orders and explains.
+const Grouped = struct {
+    trace: bool = false,
+    width: u16 = 80,
+    config: ?[]const u8 = null,
+    command: ?union(enum) { push, status, pull } = null,
+    pub const spec: ensign.Spec(@This()) = .{
+        .name = "grouped",
+        .options = .{
+            .trace = .{ .section = "Debugging", .help = "Say what is done" },
+            .width = .{ .section = "Output", .help = "Columns to fill" },
+            .config = .{ .help = "The file to read" },
+        },
+        .commands = .{
+            .push = .{ .section = "Network", .help = "Send" },
+            .status = .{ .help = "Show" },
+            .pull = .{ .section = "Network", .help = "Fetch" },
+        },
+        .groups = &.{
+            .{ .heading = "Network", .help = "These reach the server." },
+            .{ .heading = "Output" },
+            .{ .heading = "Debugging", .help = "For a report of a fault." },
+            .{ .heading = "Unused", .help = "Nothing stands here." },
+        },
+    };
+};
+
+test "groups order the headings of options and commands, and say what they are" {
+    var buffer: [4096]u8 = undefined;
+    const page = try support.helpPage(Grouped, &.{"--help"}, 80, &buffer);
+    try std.testing.expectEqualStrings(
+        \\Usage: grouped [options] [command]
+        \\
+        \\Commands:
+        \\  status                 Show
+        \\
+        \\Network:
+        \\  These reach the server.
+        \\  push                   Send
+        \\  pull                   Fetch
+        \\
+        \\Options:
+        \\      --config <CONFIG>  The file to read
+        \\  -h, --help             Print help
+        \\
+        \\Output:
+        \\      --width <WIDTH>    Columns to fill [default: 80]
+        \\
+        \\Debugging:
+        \\  For a report of a fault.
+        \\      --trace            Say what is done
+        \\
+    , page);
+    var w: std.Io.Writer = .fixed(&buffer);
+    try ensign.writeManPage(Grouped, &w, .{});
+    try std.testing.expect(std.mem.find(u8, w.buffered(), ".SH \"NETWORK\"\nThese reach the server.\n.TP\n\\fBpush\\fR\nSend\n") != null);
+}
+
+test "a positional stands under the heading its section names" {
+    const T = struct {
+        file: []const u8 = "",
+        encoding: []const u8 = "utf-8",
+        pub const spec: ensign.Spec(@This()) = .{ .options = .{
+            .file = .{ .positional = true, .section = "Input", .help = "What to read" },
+            .encoding = .{ .section = "Input", .help = "How it is written" },
+        } };
+    };
+    var buffer: [1024]u8 = undefined;
+    const page = try support.helpPage(T, &.{"--help"}, 100, &buffer);
+    try std.testing.expect(std.mem.find(u8, page, "Input:\n  [FILE]                     What to read\n      --encoding <ENCODING>  How it is written [default: utf-8]\n") != null);
+    try std.testing.expect(std.mem.find(u8, page, "Arguments:") == null);
+}

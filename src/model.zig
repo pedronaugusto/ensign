@@ -301,7 +301,33 @@ fn checkName(comptime T: type, comptime name: []const u8, comptime what: []const
     if (bad) @compileError("ensign: " ++ @typeName(T) ++ ": " ++ what ++ " '" ++ name ++ "' must start with a letter or digit and hold only letters, digits, '-', '_', '.' or '+'");
 }
 
+/// That each `section` names a declared group, where there are any, and that
+/// no heading holds both commands and options.
+fn checkSections(comptime i: Info) void {
+    const where = @typeName(i.T);
+    const groups = i.specOf().groups;
+    for (groups, 0..) |group, n| {
+        if (group.heading.len == 0) @compileError("ensign: " ++ where ++ ": a group has no heading");
+        for (groups[0..n]) |seen| if (std.mem.eql(u8, seen.heading, group.heading)) @compileError("ensign: " ++ where ++ ": the group " ++ group.heading ++ " is declared twice");
+    }
+    for (i.options ++ i.positionals) |o| if (o.meta.section) |section| checkSection(i, o.field, section);
+    if (i.commands) |c| for (c.list) |sub| {
+        if (sub.meta.section) |section| checkSection(i, sub.tag, section);
+        for (i.options) |o| {
+            if (std.mem.eql(u8, o.meta.section orelse "Options", sub.meta.section orelse "Commands")) @compileError("ensign: " ++ where ++ ": --" ++ o.long ++ " and the subcommand " ++ sub.name ++ " stand under one heading; give one of them another section");
+        }
+    };
+}
+
+fn checkSection(comptime i: Info, comptime name: []const u8, comptime section: []const u8) void {
+    const groups = i.specOf().groups;
+    if (groups.len == 0) return;
+    for (groups) |group| if (std.mem.eql(u8, group.heading, section)) return;
+    @compileError("ensign: " ++ @typeName(i.T) ++ "." ++ name ++ ": no group has the heading " ++ section ++ "; add it to .groups");
+}
+
 fn validate(comptime i: Info) void {
+    checkSections(i);
     const s = i.specOf();
     const where = @typeName(i.T);
     // Every long name and short once, the built-in flags included.

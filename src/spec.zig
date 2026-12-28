@@ -53,7 +53,8 @@ pub const Option = struct {
     /// with the words typed. Overrides `hint`, enum values and a completer
     /// the value's type declares.
     complete: ?completer.Completer = null,
-    /// The heading this option is listed under in help; "Options" when null.
+    /// The heading it is listed under in help; "Options" when null, and
+    /// "Arguments" for a positional. `Spec.groups` orders and explains them.
     section: ?[]const u8 = null,
     /// For the last positional, a list of text: from the first argument this
     /// command does not read as one of its options, every argument as it is,
@@ -75,6 +76,17 @@ pub const Command = struct {
     hidden_aliases: []const []const u8 = &.{},
     /// Selectable, but absent from help and completions.
     hidden: bool = false,
+    /// The heading it is listed under in its parent's help; "Commands" when
+    /// null. `Spec.groups` orders and explains them.
+    section: ?[]const u8 = null,
+};
+
+/// A heading of a command's options or subcommands in help, which their
+/// `section` names.
+pub const Group = struct {
+    heading: []const u8,
+    /// A line or a paragraph under the heading.
+    help: []const u8 = "",
 };
 
 /// The payload of a subcommand that takes any name no other subcommand has,
@@ -150,6 +162,11 @@ pub fn Spec(comptime T: type) type {
         /// attached, `--color=never` or `-cnever`; the next argument is never
         /// its value. For options of one value.
         bare: Partial(T) = .{},
+        /// The headings of options and subcommands in the order help shows
+        /// them, after those that name none. With any declared, a `section`
+        /// that is not among them does not compile. Empty, the headings are
+        /// shown in the order the fields first name them.
+        groups: []const Group = &.{},
         examples: []const Example = &.{},
         sections: []const Section = &.{},
         /// The help flag; null leaves `--help` to the program.

@@ -15,6 +15,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ensign.Option.hidden_aliases` and `ensign.Command.hidden_aliases`: names that parse and are shown nowhere.
 - `ensign.Spec(T).bare`: the value an option takes when it is given without one, so that `--color` alone is `--color=always`. Such an option takes a value only when it is attached. Help, the manual page and the completion scripts know it.
 - `ensign.mistake` and `ensign.Mistake`: a mistake the program finds in arguments that parsed, as the diagnostic the parser would give, with the command and the usage; `ensign.exitWith` prints a diagnostic as `parseOrExit` does and exits with status 2. `ensign.Diagnostic.message` holds words of the program's own.
+- `ensign.Spec(T).groups` and `ensign.Group`: the headings of options and subcommands in help, in order, each with a line of its own; a `section` that names none of them does not compile. `ensign.Command.section` lists a subcommand under a heading, and a positional's `ensign.Option.section` is read, where it was ignored.
 
 ### Changed
 

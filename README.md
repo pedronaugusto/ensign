@@ -307,7 +307,19 @@ Help is generated from the same declaration: the usage line, the description,
 commands, positionals and options by section with their defaults, variables and
 possible values, the global options of the commands above, examples and closing
 sections. An option and a command are shown with their `aliases`; a name kept
-only for old scripts goes in `hidden_aliases`, which parse and are shown nowhere. It is wrapped to the width asked for, where Unicode's line breaking
+only for old scripts goes in `hidden_aliases`, which parse and are shown nowhere.
+An option's, a positional's or a subcommand's `section` names the heading it
+stands under, and `groups` orders the headings and gives each a line of its
+own:
+
+```zig
+.groups = &.{
+    .{ .heading = "Network", .help = "These reach the server." },
+    .{ .heading = "Output" },
+},
+```
+
+With groups declared, a `section` that names none of them does not compile. It is wrapped to the width asked for, where Unicode's line breaking
 rules let a line break (between Chinese or Japanese characters too), though
 never inside an ASCII word, so an option or a path stays whole; `parseOrExit`
 asks the terminal (`COLUMNS`, then the terminal itself) and wraps at 100
@@ -378,9 +390,9 @@ UTF-8 as `\xNN`.
 
 | Call | Does |
 |---|---|
-| `Spec(T)` | The declaration type: `name`, `version`, `about`, `description`, `options`, `commands`, `conflicts`, `requires`, `required_groups`, `implies`, `bare`, `examples`, `sections`, and the `help` and `version_flag` flags, null to leave them to the program |
+| `Spec(T)` | The declaration type: `name`, `version`, `about`, `description`, `options`, `commands`, `conflicts`, `requires`, `required_groups`, `implies`, `bare`, `groups`, `examples`, `sections`, and the `help` and `version_flag` flags, null to leave them to the program |
 | `Option` | A field's `help`, `short`, `long`, `aliases`, `hidden_aliases`, `value_name`, `env`, `positional`, `count`, `global`, `hidden`, `negatable`, `delimiter`, `hint`, `complete`, `section` and `raw` |
-| `Command` | A subcommand's `help`, `name`, `aliases`, `hidden_aliases` and `hidden` |
+| `Command` | A subcommand's `help`, `name`, `aliases`, `hidden_aliases`, `hidden` and `section` |
 | `External` | The payload of a subcommand that takes any other name: the `name` given and its `args` |
 | `parseOrExit(T, init)` | Parses the process's arguments; answers help, the version and mistakes, and exits |
 | `parseArgs(T, arena, args, options)` | Parses a `std.process.Args`; decoded arguments and lists live in `arena` |

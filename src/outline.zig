@@ -39,6 +39,8 @@ pub const Row = struct {
 
 pub const Section = struct {
     heading: []const u8,
+    /// What its group says of it.
+    help: []const u8 = "",
     rows: []const Row,
 };
 
@@ -48,23 +50,48 @@ pub fn sections(comptime chain: []const type) []const Section {
     @setEvalBranchQuota(text.branch_quota);
     const all = rows(chain);
     var out: []const Section = &.{};
-    for (headings(all)) |heading| {
+    const groups = model.info(chain[chain.len - 1]).specOf().groups;
+    for (headings(all, groups)) |heading| {
         var held: []const Row = &.{};
         for (all) |row| {
             if (std.mem.eql(u8, row.heading, heading)) held = held ++ .{row};
         }
-        out = out ++ .{Section{ .heading = heading, .rows = held }};
+        const help = for (groups) |group| {
+            if (std.mem.eql(u8, group.heading, heading)) break group.help;
+        } else "";
+        out = out ++ .{Section{ .heading = heading, .help = help, .rows = held }};
     }
     return out;
 }
 
-/// The headings of `all`, in the order they first appear.
-fn headings(comptime all: []const Row) []const []const u8 {
+/// The headings of `all`: of commands, then of arguments and options, then
+/// of the options above. Within each, those no group declares come in the
+/// order they first appear, and then the groups in theirs.
+fn headings(comptime all: []const Row, comptime groups: []const spec.Group) []const []const u8 {
+    var declared: []const []const u8 = &.{};
+    for (groups) |group| declared = declared ++ .{group.heading};
     var out: []const []const u8 = &.{};
-    for (all) |row| {
-        if (!holds(out, row.heading)) out = out ++ .{row.heading};
+    for (0..3) |place| {
+        var here: []const []const u8 = &.{};
+        for (all) |row| if (placeOf(row.kind) == place and !holds(here, row.heading)) {
+            here = here ++ .{row.heading};
+        };
+        for (here) |heading| if (!holds(declared, heading) and !holds(out, heading)) {
+            out = out ++ .{heading};
+        };
+        for (declared) |heading| if (holds(here, heading) and !holds(out, heading)) {
+            out = out ++ .{heading};
+        };
     }
     return out;
+}
+
+fn placeOf(kind: Kind) usize {
+    return switch (kind) {
+        .command => 0,
+        .argument, .option => 1,
+        .global => 2,
+    };
 }
 
 fn holds(comptime list: []const []const u8, comptime name: []const u8) bool {
@@ -79,11 +106,11 @@ fn rows(comptime chain: []const type) []const Row {
     var out: []const Row = &.{};
     if (info.commands) |c| for (c.list) |sub| {
         if (sub.meta.hidden) continue;
-        out = out ++ .{Row{ .kind = .command, .heading = "Commands", .term = names(.{sub.name} ++ sub.meta.aliases), .description = commandLine(sub) }};
+        out = out ++ .{Row{ .kind = .command, .heading = sub.meta.section orelse "Commands", .term = names(.{sub.name} ++ sub.meta.aliases), .description = commandLine(sub) }};
     };
     for (info.positionals) |p| {
         if (p.meta.hidden) continue;
-        out = out ++ .{Row{ .kind = .argument, .heading = "Arguments", .term = &.{.{ .mark = .value, .bytes = positional(p) }}, .description = describe(info, p) }};
+        out = out ++ .{Row{ .kind = .argument, .heading = p.meta.section orelse "Arguments", .term = &.{.{ .mark = .value, .bytes = positional(p) }}, .description = describe(info, p) }};
     }
     for (info.options) |o| {
         if (o.meta.hidden) continue;

@@ -125,6 +125,7 @@ fn Page(comptime chain: []const type, comptime names: []const []const u8) type {
             for (comptime outline.sections(chain)) |section| {
                 try w.writeAll(".SH ");
                 try sectionName(w, section.heading);
+                if (section.help.len != 0) try body(w, section.help);
                 for (section.rows) |row| {
                     try w.writeAll(".TP\n");
                     for (row.term) |span| try term(w, span);

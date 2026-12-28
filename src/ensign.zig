@@ -18,6 +18,7 @@ pub const Option = spec.Option;
 pub const Command = spec.Command;
 pub const Example = spec.Example;
 pub const Section = spec.Section;
+pub const Group = spec.Group;
 pub const Flag = spec.Flag;
 pub const Hint = spec.Hint;
 pub const External = spec.External;
