@@ -349,8 +349,9 @@ own:
 With groups declared, a `section` that names none of them does not compile.
 An enum's values are named after an option's help; with `values` each has a
 line and help of its own, which shells that describe what they offer show too:
-`.values = &.{.{ .name = "auto", .help = "When a terminal reads it" }}`. It is wrapped to the width asked for, where Unicode's line breaking
-rules let a line break (between Chinese or Japanese characters too), though
+`.values = &.{.{ .name = "auto", .help = "When a terminal reads it" }}`. Help
+is wrapped to the width asked for, where Unicode's line breaking rules let a
+line break (between Chinese or Japanese characters too), though
 never inside an ASCII word, so an option or a path stays whole; `parseOrExit`
 asks the terminal (`COLUMNS`, then the terminal itself) and wraps at 100
 columns at most. Headings, names and the command in a mistake are coloured
@@ -365,7 +366,9 @@ programs where the declaration hints at them; an aegis value is free text. Once
 an `External` command is named or a `raw` positional has begun, what follows is
 as given, and no option or subcommand of the program is offered. A
 candidate or a path the shell would read as more than one word is inserted
-quoted. The bash script runs on bash 3.2 and later.
+quoted. The bash script runs on bash 3.2 and later. Nushell has one external
+completer for every program: source the script after setting yours, and it is
+asked about every program but this one.
 
 Where only the program knows the values (branches, hosts, targets), a field
 names a completer, `.complete = targets`, or its type declares one in
@@ -447,7 +450,7 @@ UTF-8 as `\xNN`.
 | `free(T, gpa, value)` | Releases the lists `parse` allocated |
 | `writeHelp(T, writer, options)` | Writes the help of the command at `options.command`, under the program's `name` and in a `style` |
 | `Style`, `terminalStyle(io, file, environ)` | The `width` help is wrapped to and whether it has `color`; what the terminal a file writes to, `NO_COLOR` and `TERM` ask for |
-| `writeCompletion(T, shell, writer, program)` | Writes the bash, zsh, fish or PowerShell script |
+| `writeCompletion(T, shell, writer, program)` | Writes the bash, zsh, fish, PowerShell, Elvish or Nushell script |
 | `Completion`, `Completer` | What a completer is given (`prefix`, `args`, `io`, `gpa`, `environ`) and offers with `add(value, description)`, or refuses with `fail(message)` |
 | `CompletionRequest`, `completionRequest(T, asked, words)` | A script's request and its `answer`; `parseArgs` makes it from `ENSIGN_COMPLETE` |
 | `writeManPage(T, writer, options)` | Writes the manual page of the command at `options.command`, with its `section`, `date`, `source` and `manual` |
@@ -509,10 +512,10 @@ check-declarations` compiles each rejected declaration and checks the error it
 gives.
 
 The completion scripts run in the real shells, against the same cases: bash
-on Linux in CI, where its absence fails the run, and zsh, fish and PowerShell
-wherever they are installed; a shell that is missing elsewhere is skipped. zsh
-runs each case with the script sourced and loaded from `fpath`. Each
-runs with a scratch home and no profile or rc file. The scripts that ask the
+on Linux in CI, where its absence fails the run, and zsh, fish, PowerShell,
+Elvish and Nushell wherever they are installed; a shell that is missing
+elsewhere is skipped. zsh runs each case with the script sourced and loaded
+from `fpath`. Each runs with a scratch home and no profile or rc file. The scripts that ask the
 program run against a stand-in on the search path, which answers with the key
 and the words it was given.
 

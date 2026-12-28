@@ -12,6 +12,7 @@ pub const Case = struct {
     /// What this shell offers instead, where it differs on its own terms: PowerShell quotes what is no plain word.
     fish: ?[]const u8 = null,
     powershell: ?[]const u8 = null,
+    nushell: ?[]const u8 = null,
     /// The one shell the case is for, when the others see the line otherwise.
     only: ?Shell = null,
     /// The words bash and zsh hand over, bash with its own COMP_WORDBREAKS.
@@ -31,6 +32,8 @@ pub fn executable(shell: Shell) []const u8 {
         .zsh => "zsh",
         .fish => "fish",
         .powershell => "pwsh",
+        .elvish => "elvish",
+        .nushell => "nu",
     };
 }
 
@@ -106,6 +109,8 @@ pub fn checkWith(comptime T: type, shell: Shell, name: []const u8, cases: []cons
         .zsh => &.{ "zsh", "-f", "driver" },
         .fish => &.{ "fish", "--no-config", "driver" },
         .powershell => &.{ "pwsh", "-NoProfile", "-NonInteractive", "-File", "driver.ps1" },
+        .elvish => &.{ "elvish", "-norc", "driver" },
+        .nushell => &.{ "nu", "--no-config-file", "driver" },
     };
     const result = std.process.run(gpa, io, .{ .argv = argv, .cwd = .{ .path = home }, .environ_map = &environ }) catch |err| switch (err) {
         error.FileNotFound => {
@@ -125,18 +130,30 @@ pub fn checkWith(comptime T: type, shell: Shell, name: []const u8, cases: []cons
     }
     var lines = std.mem.splitScalar(u8, std.mem.trimEnd(u8, result.stdout, "\r\n"), '\n');
     for (cases) |case| {
-        if (case.only) |only| if (only != shell) continue;
+        if (!runs(case, shell)) continue;
         const got = std.mem.trimEnd(u8, lines.next() orelse "", "\r");
         const want = switch (shell) {
             .fish => case.fish orelse case.want,
             .powershell => case.powershell orelse case.want,
-            .bash, .zsh => case.want,
+            .nushell => case.nushell orelse case.want,
+            .bash, .zsh, .elvish => case.want,
         };
         if (!std.mem.eql(u8, got, want)) {
             std.debug.print("{s}: completing '{s}'\n  want: '{s}'\n  got:  '{s}'\n", .{ executable(shell), case.line, want, got });
             return error.TestUnexpectedResult;
         }
     }
+}
+
+/// Whether `shell` is asked `case`. Elvish and Nushell hand a completer the
+/// words themselves, so their drivers split the line at its spaces, and pass
+/// over one with quotes or a home directory that the shell would read first.
+fn runs(case: Case, shell: Shell) bool {
+    if (case.only) |only| if (only != shell) return false;
+    return switch (shell) {
+        .bash, .zsh, .fish, .powershell => true,
+        .elvish, .nushell => std.mem.findAny(u8, case.line, "\\\"'~") == null,
+    };
 }
 
 fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const Case) !void {
@@ -147,7 +164,7 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
                 \\t() {{ COMP_LINE="$1"; COMP_POINT=${{#COMP_LINE}}; shift; COMP_WORDS=("$@"); COMP_CWORD=$(( ${{#COMP_WORDS[@]}} - 1 )); COMPREPLY=(); _ensign_{s}; printf '%s\n' "${{COMPREPLY[@]}}" | sort | paste -sd' ' -; }}
                 \\
             , .{name});
-            for (cases) |case| if (case.only == null or case.only == shell) {
+            for (cases) |case| if (runs(case, shell)) {
                 try w.print("COMP_WORDBREAKS={s}; t '{s}'", .{ if (case.words == null) "$' \\t\\n'" else "$' \\t\\n\"\\'@><=;|&(:'", case.line });
                 try words(w, "", case);
             };
@@ -177,7 +194,7 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
                 \\}}
                 \\
             , .{ name, name, name, name, name });
-            for (cases) |case| if (case.only == null or case.only == shell) try words(w, "t", case);
+            for (cases) |case| if (runs(case, shell)) try words(w, "t", case);
         },
         .fish => {
             try w.print(
@@ -189,7 +206,7 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
                 \\end
                 \\
             , .{name});
-            for (cases) |case| if (case.only == null or case.only == shell) {
+            for (cases) |case| if (runs(case, shell)) {
                 try w.writeAll("t '");
                 try w.writeAll(case.line);
                 try w.writeAll("'\n");
@@ -206,25 +223,69 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
                 \\}
                 \\
             );
-            for (cases) |case| if (case.only == null or case.only == shell) {
+            for (cases) |case| if (runs(case, shell)) {
                 if (case.before) |line| try w.print("{s}\n", .{line});
                 try w.writeAll("t '");
                 try w.writeAll(case.line);
                 try w.writeAll("'\n");
             };
         },
+        .elvish => {
+            // A script has no `edit:`, so the driver gives the completer one, with the parts it uses.
+            try w.print(
+                \\use str
+                \\var edit: = (ns [
+                \\    &completion:=(ns [&arg-completer=[&]])
+                \\    &complex-candidate~={{|stem &code-suffix='' &display=''| put [&stem=$stem &code-suffix=$code-suffix] }}
+                \\    &complete-filename~={{|@a| put $a[-1]*[nomatch-ok] | each {{|f| put [&stem=$f &code-suffix=' '] }} }}
+                \\    &complete-sudo~={{|@a| nop }}
+                \\])
+                \\eval &ns=(ns [&edit:=$edit:]) (slurp < script)
+                \\var completer = $edit:completion:arg-completer['{s}']
+                \\fn t {{|@words|
+                \\    var cur = $words[-1]
+                \\    var out = [($completer $@words | each {{|c| if (eq (kind-of $c) map) {{ put $c[stem] }} else {{ put $c }} }})]
+                \\    echo (str:join ' ' [(each {{|s| if (str:has-prefix $s $cur) {{ put $s }} }} $out | order)])
+                \\}}
+                \\
+            , .{name});
+            for (cases) |case| if (runs(case, shell)) {
+                try w.writeByte('t');
+                try pieces(w, case.line);
+                try w.writeByte('\n');
+            };
+        },
+        .nushell => {
+            try w.writeAll(
+                \\source ./script
+                \\def t [words: list<string>] {
+                \\    let out = (do $env.config.completions.external.completer $words)
+                \\    print (if ($out | is-empty) { '' } else { $out | get value | sort | str join ' ' })
+                \\}
+                \\
+            );
+            for (cases) |case| if (runs(case, shell)) {
+                try w.writeAll("t [");
+                try pieces(w, case.line);
+                try w.writeAll(" ]\n");
+            };
+        },
     }
+}
+
+/// The words of a line, split at its spaces, each in single quotes; a
+/// trailing space makes an empty last one.
+fn pieces(w: *std.Io.Writer, line: []const u8) !void {
+    var parts = std.mem.splitScalar(u8, line, ' ');
+    while (parts.next()) |part| try w.print(" '{s}'", .{part});
 }
 
 /// `t 'w1' 'w2' ''`: the case's words, or its line's, a trailing space making
 /// an empty last word.
 fn words(w: *std.Io.Writer, function: []const u8, case: Case) !void {
     try w.writeAll(function);
-    if (case.words) |pieces| {
-        for (pieces) |piece| try w.print(" '{s}'", .{piece});
-    } else {
-        var parts = std.mem.splitScalar(u8, case.line, ' ');
-        while (parts.next()) |part| try w.print(" '{s}'", .{part});
-    }
+    if (case.words) |given| {
+        for (given) |word| try w.print(" '{s}'", .{word});
+    } else try pieces(w, case.line);
     try w.writeByte('\n');
 }

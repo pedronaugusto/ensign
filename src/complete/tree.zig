@@ -279,6 +279,33 @@ pub fn answering(list: []const Answer, key: []const u8) ?completer.Completer {
     return null;
 }
 
+/// Writes every key the scripts look a kind up by, and the kind: `before` the
+/// key, `between` the two and `after` them. A list positional, which takes
+/// every index from its own on, has the key `path:#*`. For the scripts that
+/// hold the lookups as pairs; no key or kind holds a quote.
+pub fn writeKinds(all: []const Node, w: *std.Io.Writer, comptime before: []const u8, comptime between: []const u8, comptime after: []const u8) std.Io.Writer.Error!void {
+    const line = before ++ "{s}:{s}{s}" ++ between ++ "{s}" ++ after;
+    const numbered = before ++ "{s}:{s}{s}" ++ between ++ "{d}" ++ after;
+    for (all) |node| {
+        for (node.entries) |e| for (e.spellings) |spelling| {
+            try w.print(line, .{ node.path, spelling, "", walkName(e) });
+            if (e.attached) try w.print(line, .{ node.path, spelling, valueKey(e), kindName(e.kind) });
+            if (e.words > 1) try w.print(numbered, .{ node.path, spelling, words_key, e.words });
+        };
+        if (node.numbers) try w.print(line, .{ node.path, "-#", "", number });
+        if (node.raw) |index| try w.print(numbered, .{ node.path, "raw", "", index });
+        if (node.external) try w.print(line, .{ node.path, "external", "", external_name });
+        if (node.files) try w.print(line, .{ node.path, file_key, "", kindName(.file) });
+        for (node.positionals, 0..) |p, n| {
+            if (p.list) {
+                try w.print(line, .{ node.path, "#*", "", kindName(p.kind) });
+            } else {
+                try w.print(before ++ "{s}:#{d}" ++ between ++ "{s}" ++ after, .{ node.path, n, kindName(p.kind) });
+            }
+        }
+    }
+}
+
 /// The first line of a help text, with a space for each control character: a
 /// tab or an escape in it would end or change what a script holds.
 fn firstLine(comptime help: []const u8) []const u8 {

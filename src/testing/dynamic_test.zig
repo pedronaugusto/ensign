@@ -133,6 +133,14 @@ test "fish asks the program" {
     try shells.checkWith(Dyn, .fish, "dyn", &cases, program);
 }
 
+test "Elvish asks the program" {
+    try shells.checkWith(Dyn, .elvish, "dyn", &cases, program);
+}
+
+test "Nushell asks the program" {
+    try shells.checkWith(Dyn, .nushell, "dyn", &cases, program);
+}
+
 test "PowerShell asks the program, an empty word included where it passes none" {
     // Legacy passes arguments as PowerShell before 7.3 does.
     const legacy = cases ++ [_]shells.Case{
@@ -190,7 +198,7 @@ test "zsh and fish ask the program with the word completed unquoted" {
 }
 
 test "a value that holds a '=' completes after --name= in every shell" {
-    inline for (.{ .bash, .zsh, .fish, .powershell }) |shell| {
+    inline for (.{ .bash, .zsh, .fish, .powershell, .elvish, .nushell }) |shell| {
         shells.checkWith(Dyn, shell, "dyn", &.{.{ .line = "dyn checkout --branch=key=v", .want = "--branch=key=value" }}, filtering_program) catch |err| switch (err) {
             error.SkipZigTest => {},
             else => return err,
@@ -199,7 +207,7 @@ test "a value that holds a '=' completes after --name= in every shell" {
 }
 
 test "past a -- the program is asked about a word like --name=value whole" {
-    inline for (.{ .bash, .zsh, .fish }) |shell| {
+    inline for (.{ .bash, .zsh, .fish, .elvish, .nushell }) |shell| {
         shells.checkWith(Dyn, shell, "dyn", &.{.{ .line = "dyn checkout -- --raw=o", .want = "--raw=on" }}, filtering_program) catch |err| switch (err) {
             error.SkipZigTest => {},
             else => return err,

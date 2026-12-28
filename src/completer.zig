@@ -46,7 +46,7 @@ pub const Completion = struct {
     };
 
     /// Offers `value`, with a one-line description shells that show one show
-    /// (zsh, fish, PowerShell). A value holding a tab or a line break cannot
+    /// (all but bash). A value holding a tab or a line break cannot
     /// be offered, and fails the completion.
     pub fn add(c: *Completion, value: []const u8, description: []const u8) Error!void {
         if (std.mem.findAny(u8, value, "\t\r\n") != null) return c.fail("a candidate holds a tab or a line break, which the answer cannot carry");

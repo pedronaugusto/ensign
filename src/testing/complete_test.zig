@@ -85,7 +85,7 @@ const cases = [_]shells.Case{
     .{ .line = "tool build --color=n", .want = "--color=never" },
     .{ .line = "tool build -o al", .want = "alpha.txt" },
     .{ .line = "tool build -o ./al", .want = "./alpha.txt" },
-    .{ .line = "tool build -C s", .want = "sub", .fish = "sub/" },
+    .{ .line = "tool build -C s", .want = "sub", .fish = "sub/", .nushell = "sub/" },
     .{ .line = "tool build -C sub ", .want = "dark light" },
     .{ .line = "tool build -Csub ", .want = "dark light" },
     .{ .line = "tool build --out x light be", .want = "beta.zig" },
@@ -149,6 +149,18 @@ test "PowerShell completes the tree, and a path with a space as one word" {
     try shells.check(Tool, .powershell, "tool", &spaced);
 }
 
+test "Elvish completes the tree" {
+    try run(.elvish);
+}
+
+test "Nushell completes the tree, and a path with a space as one word" {
+    const spaced = cases ++ [_]shells.Case{
+        .{ .line = "tool build -o my", .want = "\"my file.txt\"" },
+        .{ .line = "tool build --out=my", .want = "\"--out=my file.txt\"" },
+    };
+    try shells.check(Tool, .nushell, "tool", &spaced);
+}
+
 fn script(shell: ensign.Shell) ![]u8 {
     var w: std.Io.Writer.Allocating = .init(std.testing.allocator);
     errdefer w.deinit();
@@ -157,11 +169,11 @@ fn script(shell: ensign.Shell) ![]u8 {
 }
 
 test "scripts name the program and keep hidden options out of offers" {
-    inline for (.{ .bash, .zsh, .fish, .powershell }) |shell| {
+    inline for (.{ .bash, .zsh, .fish, .powershell, .elvish, .nushell }) |shell| {
         const text = try script(shell);
         defer std.testing.allocator.free(text);
         try std.testing.expect(std.mem.find(u8, text, "my-tool.v2") != null);
-        try std.testing.expect(std.mem.find(u8, text, "_my_tool_v2") != null or shell == .powershell);
+        try std.testing.expect(std.mem.find(u8, text, "my_tool_v2") != null or shell == .powershell);
         // The hidden flag is known, so a walk skips it, and never offered.
         try std.testing.expect(std.mem.find(u8, text, "--secret") != null);
         try std.testing.expect(std.mem.find(u8, text, "--secret --") == null);
@@ -203,7 +215,7 @@ test "a help flag spelled -? is a flag in every shell" {
     try ensign.writeCompletion(Quiz, .fish, &w.writer, "quiz");
     try std.testing.expect(std.mem.find(u8, w.written(), " -l usage -s '?'") != null);
     try std.testing.expect(std.mem.find(u8, w.written(), "case ':--usage'\n") != null);
-    inline for (.{ .bash, .zsh, .fish, .powershell }) |shell| {
+    inline for (.{ .bash, .zsh, .fish, .powershell, .elvish, .nushell }) |shell| {
         shells.check(Quiz, shell, "quiz", &quiz_cases) catch |err| switch (err) {
             error.SkipZigTest => {},
             else => return err,
@@ -232,7 +244,7 @@ const Digits = struct {
 };
 
 test "a negative number is a positional in every shell, unless a digit is an option" {
-    inline for (.{ .bash, .zsh, .fish, .powershell }) |shell| {
+    inline for (.{ .bash, .zsh, .fish, .powershell, .elvish, .nushell }) |shell| {
         shells.check(Scale, shell, "scale", &scale_cases) catch |err| switch (err) {
             error.SkipZigTest => {},
             else => return err,
@@ -261,7 +273,7 @@ test "an option spelled -n or -e completes its value in every shell" {
     };
     defer std.testing.allocator.free(fish);
     try std.testing.expect(std.mem.find(u8, fish, "echo $") == null);
-    inline for (.{ .bash, .zsh, .fish, .powershell }) |shell| {
+    inline for (.{ .bash, .zsh, .fish, .powershell, .elvish, .nushell }) |shell| {
         shells.check(Terse, shell, "terse", &.{ .{ .line = "terse -n ", .want = "dark light" }, .{ .line = "terse -e ", .want = "dark light" } }) catch |err| switch (err) {
             error.SkipZigTest => {},
             else => return err,
@@ -300,8 +312,48 @@ const flat_cases = [_]shells.Case{
 };
 
 test "a flat command completes in every shell" {
-    inline for (.{ .bash, .zsh, .fish, .powershell }) |shell| {
+    inline for (.{ .bash, .zsh, .fish, .powershell, .elvish, .nushell }) |shell| {
         shells.check(Flat, shell, "flat", &flat_cases) catch |err| switch (err) {
+            error.SkipZigTest => {},
+            else => return err,
+        };
+    }
+}
+
+/// Help that ends a string, a command or a line in one shell or another.
+const Hostile = struct {
+    trap: bool = false,
+    mode: enum { on, off } = .on,
+    command: ?union(enum) { go } = null,
+
+    const text = "'; exit 1 #\" $(exit 1) `exit 1` \\\" ${x} %q {a} ] | \x1b[31m\ttab\r\u{2019}\nsecond line";
+    pub const spec: ensign.Spec(@This()) = .{
+        .options = .{ .trap = .{ .help = text }, .mode = .{ .help = text, .values = &.{.{ .name = "on", .help = text }} } },
+        .commands = .{ .go = .{ .help = text } },
+    };
+};
+
+test "help of any text stays text in every script" {
+    const held = [_]struct { shells.Shell, []const u8 }{
+        .{ .zsh, "'\\''; exit 1 #\" $(exit 1) `exit 1` \\\" ${x} %q {a} ] |  [31m tab \u{2019}'" },
+        .{ .fish, "'\\'; exit 1 #\" $(exit 1) `exit 1` \\\\\" ${x} %q {a} ] |  [31m tab \u{2019}'" },
+        .{ .powershell, "'''; exit 1 #\" $(exit 1) `exit 1` \\\" ${x} %q {a} ] |  [31m tab \u{2019}\u{2019}'" },
+        .{ .elvish, "'''; exit 1 #\" $(exit 1) `exit 1` \\\" ${x} %q {a} ] |  [31m tab \u{2019}'" },
+        .{ .nushell, "\"'; exit 1 #\\\" $(exit 1) `exit 1` \\\\\\\" ${x} %q {a} ] |  [31m tab \u{2019}\"" },
+    };
+    for (held) |h| {
+        var w: std.Io.Writer.Allocating = .init(std.testing.allocator);
+        defer w.deinit();
+        try ensign.writeCompletion(Hostile, h[0], &w.writer, "hostile");
+        try std.testing.expect(std.mem.find(u8, w.written(), h[1]) != null);
+        try std.testing.expect(std.mem.find(u8, w.written(), "second line") == null);
+    }
+    for (std.enums.values(shells.Shell)) |shell| {
+        shells.check(Hostile, shell, "hostile", &.{
+            .{ .line = "hostile --t", .want = "--trap" },
+            .{ .line = "hostile --mode ", .want = "off on" },
+            .{ .line = "hostile ", .want = "go" },
+        }) catch |err| switch (err) {
             error.SkipZigTest => {},
             else => return err,
         };

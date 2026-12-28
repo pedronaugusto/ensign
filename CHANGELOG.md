@@ -14,6 +14,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ensign.Diagnostic.page` and `ensign.Help.page` point at a page whose `writeUsage` and `writeHelp` take an `ensign.Style` in place of a width.
 - `ensign.Options` is a function of the arguments' type: write `ensign.Options(T)` where the type is named; literals passed to `ensign.parse` and `ensign.parseArgs` stay as they are.
 - `ensign.Error` and `ensign.ArgsError` have two new members, `ArgumentFile` and `Canceled`, and `ensign.Problem` has `argument_file`: a `switch` over them without `else` needs the new prongs.
+- `ensign.Shell` has two new members, `elvish` and `nushell`: a `switch` over it without `else` needs the new prongs.
 
 ### Added
 
@@ -29,6 +30,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ensign.Origins`, `ensign.Origin` and `ensign.parseOrExitWith`: what gave each field its value, the command line, the environment, an option that implies it or its default, in a struct of the same fields.
 - `ensign.Spec(T).argument_files` and `ensign.ArgumentFiles`: `@path` is replaced by the lines of that file, one argument a line, within the bytes and the depth the declaration states. `ensign.Options(T).io` reads them.
 - `ensign.writeMarkdown`, `ensign.MarkdownOptions` and `ensign.MarkdownError`: a command and those below it as one CommonMark document, with the sections, options and notes help has.
+- Completion scripts for Elvish and Nushell.
 
 ### Changed
 
