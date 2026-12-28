@@ -237,7 +237,10 @@ test "render writes an array option's values, and they parse back" {
     try std.testing.expectEqualStrings("-q", back.span.?[0]);
     try std.testing.expectEqualStrings("--", back.span.?[1]);
     try std.testing.expect(!back.quiet);
-    try std.testing.expectEqual(0, (try ensign.render(Plot, arena.allocator(), .{})).len);
+    // One that reads a variable is written at its default too.
+    const plain = try ensign.render(Plot, arena.allocator(), .{});
+    try std.testing.expectEqual(1, plain.len);
+    try std.testing.expectEqualStrings("--size=80x24", plain[0]);
 }
 
 test "every shell completes each value of an array option, and what follows the last" {

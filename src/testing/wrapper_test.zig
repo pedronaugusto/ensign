@@ -102,7 +102,7 @@ test "help shows the raw arguments and the external command" {
 
 test "completions offer no external command by its placeholder" {
     var buffer: [64 * 1024]u8 = undefined;
-    inline for (.{ ensign.Shell.bash, ensign.Shell.zsh, ensign.Shell.fish, ensign.Shell.powershell }) |shell| {
+    for (std.enums.values(ensign.Shell)) |shell| {
         var w: std.Io.Writer = .fixed(&buffer);
         try ensign.writeCompletion(Tool, shell, &w, "tool");
         try std.testing.expect(std.mem.find(u8, w.buffered(), "<step>") == null);
@@ -126,7 +126,7 @@ test "completions leave alone what is passed on as given" {
         .{ .line = "tool build f --seed=7 --v", .want = "" },
         .{ .line = "tool build f --jobs=2 --v", .want = "--verbose" },
     };
-    inline for (.{ .bash, .zsh, .fish, .powershell }) |shell| {
+    for (std.enums.values(ensign.Shell)) |shell| {
         shells.check(Tool, shell, "tool", &cases) catch |err| switch (err) {
             error.SkipZigTest => {},
             else => return err,

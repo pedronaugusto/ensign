@@ -187,7 +187,8 @@ test "every shell completes the commands after the help subcommand" {
             .{ .line = "helped ", .want = "help remote status" },
             .{ .line = "helped help ", .want = "remote status" },
             .{ .line = "helped help remote ", .want = "add remove" },
-            .{ .line = "helped help remote add ", .want = "" },
+            // A word no file begins with: PowerShell names files where a completer offers nothing.
+            .{ .line = "helped help remote add zz", .want = "" },
         }) catch |err| switch (err) {
             error.SkipZigTest => {},
             else => return err,
