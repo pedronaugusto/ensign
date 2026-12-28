@@ -201,7 +201,7 @@ const Context = struct {
 
     fn help(c: *Context, units: u64) Error!void {
         var done: u64 = 0;
-        while (done < units) : (done += 1) try ensign.writeHelp(Small, &c.out.writer, "small", 80);
+        while (done < units) : (done += 1) try ensign.writeHelp(Small, &c.out.writer, .{});
     }
 
     fn custom(c: *Context, units: u64) Error!void {

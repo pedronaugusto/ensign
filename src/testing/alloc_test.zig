@@ -35,9 +35,9 @@ test "a value without lists is parsed with no allocation" {
     try std.testing.expectError(error.UnknownOption, ensign.parse(Scalars, failing.allocator(), &.{"--levle"}, .{ .diagnostic = &diagnostic }));
     var buffer: [2048]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buffer);
-    try diagnostic.write(&w, 80);
+    try diagnostic.write(&w, .{});
     const help = try ensign.parse(Scalars, failing.allocator(), &.{ "run", "--help" }, .{});
-    try help.help.write(&w, 80);
+    try help.help.write(&w, .{});
     try std.testing.expectEqual(@as(usize, 0), failing.allocations);
 }
 

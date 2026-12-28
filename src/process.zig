@@ -6,6 +6,7 @@ const model = @import("model.zig");
 const help = @import("help.zig");
 const Diagnostic = @import("diagnostic.zig").Diagnostic;
 const completer = @import("completer.zig");
+const Style = @import("text.zig").Style;
 const tree = @import("complete/tree.zig");
 const Allocator = std.mem.Allocator;
 
@@ -86,8 +87,8 @@ pub fn parseOrExit(comptime T: type, init: std.process.Init) T {
         .help => |h| {
             var buffer: [4096]u8 = undefined;
             var w = stdout(init.io, &buffer);
-            const width = (terminalWidth(init.io, .stdout(), init.environ_map) catch std.process.exit(1)) orelse default_width;
-            h.write(&w.interface, @min(width, max_width)) catch std.process.exit(1);
+            const style = terminalStyle(init.io, .stdout(), init.environ_map) catch std.process.exit(1);
+            h.write(&w.interface, style) catch std.process.exit(1);
             w.interface.flush() catch std.process.exit(1);
             std.process.exit(0);
         },
@@ -128,8 +129,8 @@ pub fn exitWith(init: std.process.Init, d: Diagnostic) noreturn {
     }
     var buffer: [1024]u8 = undefined;
     var w = stderr(init.io, &buffer);
-    const width = (terminalWidth(init.io, .stderr(), init.environ_map) catch std.process.exit(2)) orelse default_width;
-    shown.write(&w.interface, @min(width, max_width)) catch std.process.exit(2);
+    const style = terminalStyle(init.io, .stderr(), init.environ_map) catch std.process.exit(2);
+    shown.write(&w.interface, style) catch std.process.exit(2);
     w.interface.flush() catch std.process.exit(2);
     std.process.exit(2);
 }
@@ -152,6 +153,28 @@ pub fn stderr(io: std.Io, buffer: []u8) std.Io.File.Writer {
 
 fn stream(io: std.Io, file: std.Io.File, buffer: []u8) std.Io.File.Writer {
     return .initStreaming(file, io, buffer);
+}
+
+/// How help and mistakes are laid out in `file`: wrapped to its terminal,
+/// at `default_width` where there is none and at `max_width` at most, and
+/// coloured where a terminal reads them, unless the environment sets
+/// `NO_COLOR` to anything but nothing (https://no-color.org) or `TERM` to
+/// `dumb`. On Windows it asks the console to read escape sequences.
+pub fn terminalStyle(io: std.Io, file: std.Io.File, environ: ?*const std.process.Environ.Map) std.Io.Cancelable!Style {
+    const width: usize = (try terminalWidth(io, file, environ)) orelse default_width;
+    return .{ .width = @min(width, max_width), .color = try colors(io, file, environ) };
+}
+
+fn colors(io: std.Io, file: std.Io.File, environ: ?*const std.process.Environ.Map) std.Io.Cancelable!bool {
+    if (environ) |map| {
+        if (map.get("NO_COLOR")) |set| if (set.len != 0) return false;
+        if (map.get("TERM")) |term| if (std.mem.eql(u8, term, "dumb")) return false;
+    }
+    file.enableAnsiEscapeCodes(io) catch |err| switch (err) {
+        error.Canceled => |e| return e,
+        error.NotTerminalDevice, error.Unexpected => return false,
+    };
+    return true;
 }
 
 /// The columns of the terminal `file` writes to: `COLUMNS` when the
@@ -192,6 +215,34 @@ test "a cancel while the terminal is asked for its width is Canceled, not no ter
     Canceling.vtable.fileIsTty = Canceling.isTty;
     const io: std.Io = .{ .userdata = std.testing.io.userdata, .vtable = &Canceling.vtable };
     try std.testing.expectError(error.Canceled, terminalWidth(io, .stdout(), null));
+}
+
+test "colours are for a terminal that reads them, and off under NO_COLOR" {
+    const Terminal = struct {
+        var vtable: std.Io.VTable = undefined;
+        var reads: bool = true;
+        fn enable(_: ?*anyopaque, _: std.Io.File) std.Io.File.EnableAnsiEscapeCodesError!void {
+            if (!reads) return error.NotTerminalDevice;
+        }
+    };
+    Terminal.vtable = std.testing.io.vtable.*;
+    Terminal.vtable.fileEnableAnsiEscapeCodes = Terminal.enable;
+    const io: std.Io = .{ .userdata = std.testing.io.userdata, .vtable = &Terminal.vtable };
+    var environ: std.process.Environ.Map = .init(std.testing.allocator);
+    defer environ.deinit();
+    try environ.put("COLUMNS", "72");
+    try std.testing.expectEqual(Style{ .width = 72, .color = true }, try terminalStyle(io, .stdout(), &environ));
+    // Set to nothing, it asks for nothing.
+    try environ.put("NO_COLOR", "");
+    try std.testing.expect((try terminalStyle(io, .stdout(), &environ)).color);
+    try environ.put("NO_COLOR", "1");
+    try std.testing.expect(!(try terminalStyle(io, .stdout(), &environ)).color);
+    try environ.put("NO_COLOR", "");
+    try environ.put("TERM", "dumb");
+    try std.testing.expect(!(try terminalStyle(io, .stdout(), &environ)).color);
+    try environ.put("TERM", "xterm");
+    Terminal.reads = false;
+    try std.testing.expectEqual(Style{ .width = 72, .color = false }, try terminalStyle(io, .stdout(), &environ));
 }
 
 test "program names" {

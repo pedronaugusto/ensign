@@ -249,12 +249,12 @@ fn arbitrary(_: void, c: *shake.Case) !void {
     var w: std.Io.Writer = .fixed(&buffer);
     if (ensign.parse(Prop, std.testing.allocator, args, .{ .diagnostic = &diagnostic })) |outcome| switch (outcome) {
         .parsed => |v| ensign.free(Prop, std.testing.allocator, &v),
-        .help => |h| try h.write(&w, 80),
+        .help => |h| try h.write(&w, .{}),
         .version => return error.NoVersionDeclared,
         .complete => return error.CompletionUnasked,
     } else |err| {
         if (err == error.OutOfMemory) return err;
-        try diagnostic.write(&w, 80);
+        try diagnostic.write(&w, .{});
         if (diagnostic.suggestion) |s| try knownSpelling(s);
     }
 }

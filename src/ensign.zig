@@ -28,6 +28,10 @@ pub const Options = parser.Options;
 pub const Outcome = parser.Outcome;
 pub const Help = parser.Help;
 pub const Version = parser.Version;
+pub const Style = @import("text.zig").Style;
+pub const HelpOptions = help.HelpOptions;
+pub const HelpError = help.HelpError;
+pub const writeHelp = help.write;
 pub const Diagnostic = diagnostic.Diagnostic;
 pub const Problem = diagnostic.Problem;
 pub const Mistake = mistakes.Mistake;
@@ -37,6 +41,7 @@ pub const ArgsError = process.ArgsError;
 pub const parseArgs = process.parseArgs;
 pub const parseOrExit = process.parseOrExit;
 pub const exitWith = process.exitWith;
+pub const terminalStyle = process.terminalStyle;
 pub const terminalWidth = process.terminalWidth;
 pub const stdout = process.stdout;
 pub const stderr = process.stderr;
@@ -60,11 +65,6 @@ pub const commands = man.commands;
 pub fn parse(comptime T: type, gpa: std.mem.Allocator, args: []const []const u8, options: Options) Error!Outcome(T) {
     var cursor: parser.Slice = .{ .args = args };
     return parser.parseFrom(T, gpa, &cursor, options);
-}
-
-/// Writes the help of `T`'s root command.
-pub fn writeHelp(comptime T: type, w: *std.Io.Writer, program: []const u8, width: usize) std.Io.Writer.Error!void {
-    return help.Pages(&.{T}, &.{}).page.writeHelp(w, program, width);
 }
 
 test {

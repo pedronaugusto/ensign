@@ -4,6 +4,35 @@ const std = @import("std");
 const Writer = std.Io.Writer;
 const xenoglyph = @import("xenoglyph");
 
+/// How help and messages are laid out for whoever reads them. `terminalStyle`
+/// reads it from the file they are written to.
+pub const Style = struct {
+    /// The columns a line may take.
+    width: usize = 80,
+    /// Whether headings and names are coloured, by ECMA-48's escape
+    /// sequences, which a terminal reads and a file keeps.
+    color: bool = false,
+};
+
+/// What a coloured piece of text is.
+pub const Role = enum { heading, name, mistake };
+
+/// Starts `role`'s colour where `style` has colours; `plain` ends it.
+pub fn paint(w: *Writer, style: Style, role: Role) Writer.Error!void {
+    if (!style.color) return;
+    // Select Graphic Rendition, ECMA-48 8.3.117: 1 bold, 31 red, 36 cyan.
+    try w.writeAll(switch (role) {
+        .heading => "\x1b[1m",
+        .name => "\x1b[36m",
+        .mistake => "\x1b[1;31m",
+    });
+}
+
+/// Ends what `paint` started.
+pub fn plain(w: *Writer, style: Style) Writer.Error!void {
+    if (style.color) try w.writeAll("\x1b[0m");
+}
+
 /// Writes `bytes` so a terminal shows them as they are: printable UTF-8
 /// stays; control characters, bidirectional controls and bytes that are not
 /// UTF-8 (an unpaired surrogate in WTF-8 among them) are written `\xNN`.

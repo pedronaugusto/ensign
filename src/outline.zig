@@ -44,6 +44,44 @@ pub const Section = struct {
     rows: []const Row,
 };
 
+/// A command of a declaration: its types from the root down, and the
+/// subcommand names below the root.
+pub const Command = struct {
+    chain: []const type,
+    names: []const []const u8,
+    /// It takes no arguments of its own: its page is only its help line.
+    bare: bool = false,
+};
+
+/// Every command of `T` but the external ones, the root first and each before
+/// those below it.
+pub fn commands(comptime T: type) []const Command {
+    @setEvalBranchQuota(text.branch_quota);
+    return below(.{ .chain = &.{T}, .names = &.{} });
+}
+
+fn below(comptime command: Command) []const Command {
+    var out: []const Command = &.{command};
+    if (command.bare) return out;
+    const c = model.info(command.chain[command.chain.len - 1]).commands orelse return out;
+    for (c.list) |sub| {
+        if (sub.external) continue;
+        out = out ++ below(.{
+            .chain = command.chain ++ .{sub.Arguments()},
+            .names = command.names ++ .{sub.name},
+            .bare = sub.Payload == void,
+        });
+    }
+    return out;
+}
+
+/// Whether two paths of subcommand names are one.
+pub fn same(a: []const []const u8, b: []const []const u8) bool {
+    if (a.len != b.len) return false;
+    for (a, b) |x, y| if (!std.mem.eql(u8, x, y)) return false;
+    return true;
+}
+
 /// The sections of the command `chain` ends at, a list of command types from
 /// the root down.
 pub fn sections(comptime chain: []const type) []const Section {

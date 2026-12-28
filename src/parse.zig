@@ -67,8 +67,8 @@ pub const Help = struct {
     page: *const Page,
     program: []const u8,
 
-    pub fn write(h: Help, w: *Writer, width: usize) Writer.Error!void {
-        return h.page.writeHelp(w, h.program, width);
+    pub fn write(h: Help, w: *Writer, style: text.Style) Writer.Error!void {
+        return h.page.writeHelp(w, h.program, style);
     }
 };
 

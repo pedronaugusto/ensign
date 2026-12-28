@@ -326,7 +326,10 @@ line and help of its own, which shells that describe what they offer show too:
 rules let a line break (between Chinese or Japanese characters too), though
 never inside an ASCII word, so an option or a path stays whole; `parseOrExit`
 asks the terminal (`COLUMNS`, then the terminal itself) and wraps at 100
-columns at most.
+columns at most. Headings, names and the command in a mistake are coloured
+where a terminal reads them, unless `NO_COLOR` is set or `TERM` is `dumb`. A
+program that prints help or a mistake itself passes the `Style` that
+`terminalStyle` reads from the file.
 
 Completion scripts hold the whole command tree. Each finds the subcommand the
 line is in by skipping options and their values as the parser does, then offers
@@ -407,7 +410,8 @@ UTF-8 as `\xNN`.
 | `mistake(T, value, C, Mistake(C))` | The diagnostic of a mistake the program found in the arguments of the command `C`: an `invalid` value, a `missing` field, one that `needs` another, a `conflict`, or `other` words |
 | `exitWith(init, diagnostic)` | Prints a diagnostic as `parseOrExit` does, and exits with status 2 |
 | `free(T, gpa, value)` | Releases the lists `parse` allocated |
-| `writeHelp(T, writer, program, width)` | Writes the root command's help |
+| `writeHelp(T, writer, options)` | Writes the help of the command at `options.command`, under the program's `name` and in a `style` |
+| `Style`, `terminalStyle(io, file, environ)` | The `width` help is wrapped to and whether it has `color`; what the terminal a file writes to, `NO_COLOR` and `TERM` ask for |
 | `writeCompletion(T, shell, writer, program)` | Writes the bash, zsh, fish or PowerShell script |
 | `Completion`, `Completer` | What a completer is given (`prefix`, `args`, `io`, `gpa`, `environ`) and offers with `add(value, description)`, or refuses with `fail(message)` |
 | `CompletionRequest`, `completionRequest(T, asked, words)` | A script's request and its `answer`; `parseArgs` makes it from `ENSIGN_COMPLETE` |

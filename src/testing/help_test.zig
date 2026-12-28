@@ -134,11 +134,19 @@ test "a hidden option is parsed but never shown" {
     try std.testing.expect(v.command.build.secret);
 }
 
-test "writeHelp writes the root page under any program name" {
+test "writeHelp writes any command's page under any program name" {
     var buffer: [2048]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buffer);
-    try ensign.writeHelp(App, &w, "other\x01", 60);
+    try ensign.writeHelp(App, &w, .{ .name = "other\x01", .style = .{ .width = 60 } });
     try std.testing.expect(std.mem.find(u8, w.buffered(), "Usage: other\\x01 [options] <command>") != null);
+    w = .fixed(&buffer);
+    try ensign.writeHelp(App, &w, .{ .command = &.{"build"} });
+    var asked: [2048]u8 = undefined;
+    try std.testing.expectEqualStrings(try support.helpPage(App, &.{ "build", "--help" }, 80, &asked), w.buffered());
+    w = .fixed(&buffer);
+    try ensign.writeHelp(App, &w, .{ .command = &.{"clean"} });
+    try std.testing.expect(std.mem.startsWith(u8, w.buffered(), "Remove what was built\n\nUsage: app clean "));
+    try std.testing.expectError(error.UnknownCommand, ensign.writeHelp(App, &w, .{ .command = &.{ "build", "clean" } }));
 }
 
 test "a mistake prints its usage and where help is" {
@@ -146,7 +154,7 @@ test "a mistake prints its usage and where help is" {
     try std.testing.expectError(error.MissingOption, ensign.parse(App, std.testing.allocator, &.{"build"}, .{ .diagnostic = &diagnostic }));
     var buffer: [1024]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buffer);
-    try diagnostic.write(&w, 80);
+    try diagnostic.write(&w, .{});
     try std.testing.expectEqualStrings(
         \\app build: missing option '--target <TRIPLE>'
         \\Usage: app build [options] --target <TRIPLE> [FILES]...
@@ -261,4 +269,41 @@ test "a positional stands under the heading its section names" {
     const page = try support.helpPage(T, &.{"--help"}, 100, &buffer);
     try std.testing.expect(std.mem.find(u8, page, "Input:\n  [FILE]                     What to read\n      --encoding <ENCODING>  How it is written [default: utf-8]\n") != null);
     try std.testing.expect(std.mem.find(u8, page, "Arguments:") == null);
+}
+
+/// `bytes` without its escape sequences.
+fn uncolored(bytes: []const u8, out: []u8) ![]const u8 {
+    var w: std.Io.Writer = .fixed(out);
+    var rest = bytes;
+    while (std.mem.findScalar(u8, rest, 0x1b)) |at| {
+        try w.writeAll(rest[0..at]);
+        const end = std.mem.findScalarPos(u8, rest, at, 'm') orelse return error.UnendedSequence;
+        rest = rest[end + 1 ..];
+    }
+    try w.writeAll(rest);
+    return w.buffered();
+}
+
+test "colours change no column of a page, and mark its headings and names" {
+    var buffer: [8192]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buffer);
+    try ensign.writeHelp(App, &w, .{ .command = &.{"build"}, .style = .{ .color = true } });
+    try std.testing.expect(std.mem.find(u8, w.buffered(), "\x1b[1mUsage:\x1b[0m app build") != null);
+    try std.testing.expect(std.mem.find(u8, w.buffered(), "\n\x1b[1mOutput:\x1b[0m\n") != null);
+    try std.testing.expect(std.mem.find(u8, w.buffered(), "  \x1b[36m-j\x1b[0m, \x1b[36m--jobs\x1b[0m <JOBS>       Parallel jobs") != null);
+    var stripped: [8192]u8 = undefined;
+    var asked: [8192]u8 = undefined;
+    try std.testing.expectEqualStrings(try support.helpPage(App, &.{ "build", "--help" }, 80, &asked), try uncolored(w.buffered(), &stripped));
+}
+
+test "a mistake is coloured where asked, and its message alone never is" {
+    var diagnostic: ensign.Diagnostic = .{};
+    try std.testing.expectError(error.UnknownOption, ensign.parse(App, std.testing.allocator, &.{"--nope"}, .{ .diagnostic = &diagnostic }));
+    var buffer: [1024]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buffer);
+    try diagnostic.write(&w, .{ .color = true });
+    try std.testing.expect(std.mem.startsWith(u8, w.buffered(), "\x1b[1;31mapp:\x1b[0m unknown option '--nope'\n\x1b[1mUsage:\x1b[0m app "));
+    w = .fixed(&buffer);
+    try diagnostic.writeMessage(&w);
+    try std.testing.expectEqualStrings("app: unknown option '--nope'", w.buffered());
 }

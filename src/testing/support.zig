@@ -39,7 +39,7 @@ pub fn helpPage(comptime T: type, args: []const []const u8, width: usize, out: [
     const outcome = try ensign.parse(T, std.testing.allocator, args, .{});
     var w: std.Io.Writer = .fixed(out);
     switch (outcome) {
-        .help => |h| try h.write(&w, width),
+        .help => |h| try h.write(&w, .{ .width = width }),
         else => return error.TestUnexpectedResult,
     }
     return w.buffered();

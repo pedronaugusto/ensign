@@ -9,6 +9,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Breaking
 
 - `ensign.Problem` (`ensign.Diagnostic.problem`) has a new member, `refused`: a mistake the program found. An exhaustive `switch` over it names it.
+- `ensign.Diagnostic.write` and `ensign.Help.write` take an `ensign.Style` in place of a width: write `.{ .width = 80 }` for `80`, or what `ensign.terminalStyle` returns.
+- `ensign.writeHelp` takes `ensign.HelpOptions` in place of a name and a width, writes the help of any command, and fails with `ensign.HelpError`: write `ensign.writeHelp(T, w, .{ .name = name, .style = .{ .width = width } })` for `ensign.writeHelp(T, w, name, width)`.
+- `ensign.Diagnostic.page` and `ensign.Help.page` point at a page whose `writeUsage` and `writeHelp` take an `ensign.Style` in place of a width.
 
 ### Added
 
@@ -17,6 +20,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ensign.mistake` and `ensign.Mistake`: a mistake the program finds in arguments that parsed, as the diagnostic the parser would give, with the command and the usage; `ensign.exitWith` prints a diagnostic as `parseOrExit` does and exits with status 2. `ensign.Diagnostic.message` holds words of the program's own.
 - `ensign.Spec(T).groups` and `ensign.Group`: the headings of options and subcommands in help, in order, each with a line of its own; a `section` that names none of them does not compile. `ensign.Command.section` lists a subcommand under a heading, and a positional's `ensign.Option.section` is read, where it was ignored.
 - `ensign.Option.values` and `ensign.Value`: help for the values of an enum, listed one a line in help and the manual page and shown beside the value by zsh, fish and PowerShell.
+- `ensign.Style` and `ensign.terminalStyle`: the width help and mistakes are wrapped to, and whether they are coloured. `ensign.parseOrExit` and `ensign.exitWith` colour headings, names and the command a mistake is in where a terminal reads escape sequences, unless `NO_COLOR` is set or `TERM` is `dumb`.
 
 ### Changed
 

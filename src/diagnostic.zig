@@ -10,8 +10,8 @@ pub const Page = struct {
     path: []const u8,
     /// The help flag's long name, when the command answers one.
     help_flag: ?[]const u8,
-    writeUsage: *const fn (w: *Writer, program: []const u8, width: usize) Writer.Error!void,
-    writeHelp: *const fn (w: *Writer, program: []const u8, width: usize) Writer.Error!void,
+    writeUsage: *const fn (w: *Writer, program: []const u8, style: text.Style) Writer.Error!void,
+    writeHelp: *const fn (w: *Writer, program: []const u8, style: text.Style) Writer.Error!void,
 
     /// `program` and the path, as the command line spells the command.
     pub fn writeName(p: *const Page, w: *Writer, program: []const u8) Writer.Error!void {
@@ -76,10 +76,17 @@ pub const Diagnostic = struct {
         return if (d.program.len == 0) "program" else d.program;
     }
 
-    /// One line saying what is wrong, without a newline.
+    /// One line saying what is wrong, without a newline or a colour.
     pub fn writeMessage(d: Diagnostic, w: *Writer) Writer.Error!void {
+        return d.styledMessage(w, .{});
+    }
+
+    fn styledMessage(d: Diagnostic, w: *Writer, style: text.Style) Writer.Error!void {
+        try text.paint(w, style, .mistake);
         if (d.page) |p| try p.writeName(w, d.name()) else try text.writeEscaped(w, d.name());
-        try w.writeAll(": ");
+        try w.writeAll(":");
+        try text.plain(w, style);
+        try w.writeByte(' ');
         switch (d.problem) {
             .unknown_option => try quoted(w, "unknown option ", d.argument),
             .unknown_command => try quoted(w, "unknown command ", d.argument),
@@ -115,11 +122,11 @@ pub const Diagnostic = struct {
     }
 
     /// The message, the command's usage and where to find more, each line ended.
-    pub fn write(d: Diagnostic, w: *Writer, width: usize) Writer.Error!void {
-        try d.writeMessage(w);
+    pub fn write(d: Diagnostic, w: *Writer, style: text.Style) Writer.Error!void {
+        try d.styledMessage(w, style);
         try w.writeByte('\n');
         const p = d.page orelse return;
-        try p.writeUsage(w, d.name(), width);
+        try p.writeUsage(w, d.name(), style);
         if (p.help_flag) |flag| {
             try w.writeAll("Try '");
             try p.writeName(w, d.name());

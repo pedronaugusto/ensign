@@ -33,8 +33,10 @@ pub const ManError = Writer.Error || error{
 /// Writes the manual page of the command of `T` at `options.command`.
 pub fn writeManPage(comptime T: type, w: *Writer, options: ManOptions) ManError!void {
     const program = options.name orelse model.declared(T).name orelse "program";
-    inline for (comptime walk(T, &.{T}, &.{})) |page| {
-        if (matches(page.names, options.command)) return page.write(w, program, options);
+    inline for (comptime outline.commands(T)) |c| {
+        if (comptime !c.bare) {
+            if (outline.same(c.names, options.command)) return Page(c.chain, c.names).write(w, program, options);
+        }
     }
     return error.UnknownCommand;
 }
@@ -45,30 +47,10 @@ pub fn commands(comptime T: type) []const []const []const u8 {
     const out = comptime blk: {
         @setEvalBranchQuota(text.branch_quota);
         var list: []const []const []const u8 = &.{};
-        for (walk(T, &.{T}, &.{})) |page| list = list ++ .{page.names};
+        for (outline.commands(T)) |c| {
+            if (!c.bare) list = list ++ .{c.names};
+        }
         break :blk list;
-    };
-    return out;
-}
-
-fn matches(names: []const []const u8, asked: []const []const u8) bool {
-    if (names.len != asked.len) return false;
-    for (names, asked) |a, b| if (!std.mem.eql(u8, a, b)) return false;
-    return true;
-}
-
-const Entry = struct {
-    names: []const []const u8,
-    write: *const fn (w: *Writer, program: []const u8, options: ManOptions) Writer.Error!void,
-};
-
-fn walk(comptime T: type, comptime chain: []const type, comptime names: []const []const u8) []const Entry {
-    @setEvalBranchQuota(text.branch_quota);
-    const i = model.info(T);
-    var out: []const Entry = &.{.{ .names = names, .write = Page(chain, names).write }};
-    if (i.commands) |c| for (c.list) |sub| {
-        if (sub.external or sub.Payload == void) continue;
-        out = out ++ walk(sub.Payload, chain ++ .{sub.Payload}, names ++ .{sub.name});
     };
     return out;
 }

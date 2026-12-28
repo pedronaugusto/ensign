@@ -26,7 +26,7 @@ slice, help and completion scripts need no operating system; `process.zig` alone
 | `completer.zig` | Completions the program answers itself (`ENSIGN_COMPLETE`) |
 | `man.zig`, `markdown.zig` | The outline as roff with the man(7) macros, and as CommonMark |
 | `render.zig` | A value written back as the arguments that parse to it |
-| `process.zig` | `parseOrExit`, `parseArgs`, `terminalWidth` |
+| `process.zig` | `parseOrExit`, `exitWith`, `parseArgs`, `terminalStyle`, `terminalWidth` |
 
 ## One path per value
 
