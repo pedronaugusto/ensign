@@ -461,6 +461,12 @@ fn validate(comptime i: Info) void {
             const need = optionNamed(i, f, "requires");
             if (std.mem.eql(u8, need.field, subject.field)) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " requires itself");
         }
+        for (@typeInfo(@TypeOf(r.when)).@"struct".field_names) |name| {
+            if (@field(r.when, name) == null) continue;
+            const o = optionNamed(i, @field(spec.Field(i.T), name), "requires");
+            if (o.kind == .list) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " requires others when --" ++ o.long ++ " has a value, and it is a list; name an option of one value");
+            if (o.optional and @field(r.when, name).? == null) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " requires others when --" ++ o.long ++ " is null; name a value");
+        }
     }
     for (s.required_groups) |group| {
         if (group.len < 2) @compileError("ensign: " ++ where ++ ": a required group names at least two options; make a lone option required instead");

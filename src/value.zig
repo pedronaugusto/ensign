@@ -164,6 +164,43 @@ pub fn suggest(comptime E: type, typed: []const u8) ?[]const u8 {
     return nearest.best;
 }
 
+/// Value equality for fields: text by bytes, lists and arrays element by element,
+/// floats by bits so that NaN equals itself.
+pub fn equal(comptime F: type, a: F, b: F) bool {
+    switch (@typeInfo(F)) {
+        .optional => |opt| {
+            if (a == null or b == null) return a == null and b == null;
+            return equal(opt.child, a.?, b.?);
+        },
+        .pointer => |ptr| {
+            if (a.len != b.len) return false;
+            if (ptr.child == u8) return std.mem.eql(u8, a, b);
+            for (a, b) |x, y| if (!equal(ptr.child, x, y)) return false;
+            return true;
+        },
+        .array => |a_info| {
+            for (a, b) |x, y| if (!equal(a_info.child, x, y)) return false;
+            return true;
+        },
+        .float => |f| return @as(@Int(.unsigned, f.bits), @bitCast(a)) == @as(@Int(.unsigned, f.bits), @bitCast(b)),
+        // aegis's `Checked` and `Saturating` hold their integer in a struct,
+        // and a type that reads itself may be any aggregate.
+        .@"struct", .@"union" => return std.meta.eql(a, b),
+        else => return a == b,
+    }
+}
+
+/// Whether each field `values` gives a value has it in `v`; `values` holds an
+/// optional for each field, as a declaration's rules write them.
+pub fn holds(comptime T: type, v: *const T, comptime values: anytype) bool {
+    inline for (comptime @typeInfo(@TypeOf(values)).@"struct".field_names) |name| {
+        if (comptime @field(values, name) != null) {
+            if (!equal(@FieldType(T, name), @field(v, name), comptime @field(values, name).?)) return false;
+        }
+    }
+    return true;
+}
+
 test "values" {
     const Color = enum { auto, always_on };
     try std.testing.expectEqual(@as(?u8, 255), parse(u8, "0xff"));

@@ -278,14 +278,15 @@ dropped when the command line gives another of its group.
 
 Three more relations are declared beside `conflicts`. `requires` says an option
 needs others: with `.requires = &.{.{ .option = .key, .needs = &.{.cert} }}`,
-`--key` without `--cert` is refused with `'--key' needs '--cert <CERT>'`. A
+`--key` without `--cert` is refused with `'--key' needs '--cert <CERT>'`; with
+`.when = .{ .mode = .remote }`, the rule holds only while `--mode` is `remote`. A
 `required_groups` entry needs at least one of its options (and, also in
 `conflicts`, exactly one, whatever gives it). `implies` sets values when an
 option is given:
 `.{ .option = .ci, .sets = .{ .color = .never, .progress = false } }`. Given
 means the command line or the environment, and an implied option implies in
 turn. The command line wins over the environment, the environment over an
-implied value, and that over the default. Help shows `[requires: --cert]` and
+implied value, and that over the default. Help shows `[requires: --cert]`, `[conflicts: --password]` and
 `[implies: --color=never, --no-progress]` beside the option, and a required
 group on the usage line as `<--token|--password>`; `render` writes what a
 relation needs even at its default, and an option with `env` too, so that a

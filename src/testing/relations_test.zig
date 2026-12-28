@@ -110,6 +110,7 @@ test "help names what an option requires and implies, and the usage line its req
     const page = try support.helpPage(Serve, &.{"--help"}, 200, &buffer);
     try std.testing.expect(std.mem.find(u8, page, "Usage: serve [options] <--token|--password>\n") != null);
     try std.testing.expect(std.mem.find(u8, page, "The private key [env: SERVE_KEY] [requires: --cert, --ca]") != null);
+    try std.testing.expect(std.mem.find(u8, page, "--token <TOKEN>        [env: SERVE_TOKEN] [conflicts: --password]\n") != null);
     try std.testing.expect(std.mem.find(u8, page, "Run as CI does [implies: --color=never, --no-progress, --quiet]") != null);
 }
 
@@ -206,4 +207,59 @@ fn arbitrary(_: void, c: *shake.Case) !void {
 
 test "arbitrary command lines parse to values that hold every relation, or are refused with a message" {
     try shake.check(std.testing.allocator, {}, arbitrary, .{ .cases = 3000 });
+}
+
+const Sync = struct {
+    mode: enum { local, remote } = .local,
+    url: ?[]const u8 = null,
+    tls: bool = false,
+    strict: bool = false,
+    cert: ?[]const u8 = null,
+
+    pub const spec: ensign.Spec(@This()) = .{
+        .name = "sync",
+        .options = .{ .mode = .{ .env = "SYNC_MODE", .help = "Where to" }, .tls = .{ .help = "Encrypt" } },
+        .requires = &.{
+            .{ .option = .mode, .when = .{ .mode = .remote }, .needs = &.{.url} },
+            .{ .option = .tls, .when = .{ .tls = true, .strict = true }, .needs = &.{.cert} },
+        },
+    };
+};
+
+test "a rule with a condition holds only while the values are those it names" {
+    _ = try support.parsed(Sync, &.{"--mode=local"});
+    _ = try support.parsed(Sync, &.{ "--mode=remote", "--url=u" });
+    try support.fails(Sync, &.{"--mode=remote"}, error.MissingOption, "sync: '--mode=remote' needs '--url <URL>'");
+    // The last value given is the one judged.
+    _ = try support.parsed(Sync, &.{ "--mode=remote", "--mode=local" });
+    _ = try support.parsed(Sync, &.{"--tls"});
+    _ = try support.parsed(Sync, &.{ "--no-tls", "--strict" });
+    try support.failsWith(Sync, &.{ "--strict", "--tls" }, .{}, error.MissingOption, "sync: '--tls --strict' needs '--cert <CERT>'");
+    var env = try support.environ(&.{.{ "SYNC_MODE", "remote" }});
+    defer env.deinit();
+    try support.failsWith(Sync, &.{}, .{ .environ = &env }, error.MissingOption, "sync: '--mode=remote' needs '--url <URL>'");
+    _ = try support.parsedWith(Sync, &.{"--mode=local"}, .{ .environ = &env });
+}
+
+test "help says when a rule holds" {
+    var buffer: [4096]u8 = undefined;
+    const page = try support.helpPage(Sync, &.{"--help"}, 200, &buffer);
+    try std.testing.expect(std.mem.find(u8, page, "[requires: --url when --mode=remote]") != null);
+    try std.testing.expect(std.mem.find(u8, page, "Encrypt [requires: --cert when --tls --strict]") != null);
+}
+
+test "render writes what a rule needs only while it holds" {
+    const Pick = struct {
+        level: u8 = 0,
+        seed: u8 = 7,
+        pub const spec: ensign.Spec(@This()) = .{ .requires = &.{.{ .option = .level, .when = .{ .level = 9 }, .needs = &.{.seed} }} };
+    };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const free_of_it = try ensign.render(Pick, arena.allocator(), .{ .level = 3 });
+    try std.testing.expectEqual(1, free_of_it.len);
+    const bound = try ensign.render(Pick, arena.allocator(), .{ .level = 9 });
+    try std.testing.expectEqual(2, bound.len);
+    try std.testing.expectEqualStrings("--seed=7", bound[1]);
+    try std.testing.expectEqual(9, (try support.parsed(Pick, bound)).level);
 }

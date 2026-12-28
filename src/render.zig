@@ -51,7 +51,7 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
         const field = @field(v, p.field);
         const nothing = if (p.kind == .list) field.len == 0 else if (p.optional) field == null else false;
         if (ended or nothing) {
-            const stands = if (comptime unset(p)) |d| equal(p.Field, field, d) else false;
+            const stands = if (comptime unset(p)) |d| value.equal(p.Field, field, d) else false;
             if (!stands) return error.Unrepresentable;
             ended = true;
         } else if (p.kind == .list and p.meta.raw) {
@@ -106,7 +106,7 @@ fn relations(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8)
     while (changed) {
         changed = false;
         inline for (s.requires) |r| {
-            if (written[comptime at(i, @tagName(r.option))]) inline for (r.needs) |f| {
+            if (written[comptime at(i, @tagName(r.option))] and value.holds(T, &v, r.when)) inline for (r.needs) |f| {
                 const n = comptime at(i, @tagName(f));
                 if (!written[n]) {
                     try forced(i.options[n], arena, out, @field(v, i.options[n].field));
@@ -135,7 +135,7 @@ fn relations(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8)
                     if (comptime @field(rule.sets, name) != null) {
                         const n = comptime at(i, name);
                         const o = i.options[n];
-                        if (!written[n] and !equal(o.Field, @field(v, name), comptime @field(rule.sets, name).?)) {
+                        if (!written[n] and !value.equal(o.Field, @field(v, name), comptime @field(rule.sets, name).?)) {
                             try forced(o, arena, out, @field(v, name));
                             written[n] = true;
                             changed = true;
@@ -261,16 +261,16 @@ fn option(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u
             for (0..times) |_| try out.append(arena, "--" ++ o.long);
         },
         .single => {
-            if (!o.required and equal(o.Field, field, d.?)) return;
+            if (!o.required and value.equal(o.Field, field, d.?)) return;
             const one = if (o.optional) field orelse return error.Unrepresentable else field;
             try out.append(arena, try joined(o, arena, one));
         },
         .several => {
-            if (!o.required and equal(o.Field, field, d.?)) return;
+            if (!o.required and value.equal(o.Field, field, d.?)) return;
             try several(o, arena, out, if (o.optional) field orelse return error.Unrepresentable else field);
         },
         .list => {
-            if (!o.required and equal(o.Field, field, d.?)) return;
+            if (!o.required and value.equal(o.Field, field, d.?)) return;
             if (field.len == 0) return error.Unrepresentable;
             for (field) |item| {
                 try out.append(arena, try joined(o, arena, item));
@@ -320,32 +320,6 @@ fn positional(comptime p: model.Opt, arena: Allocator, out: *std.ArrayList([]con
         dashed.* = true;
     }
     try out.append(arena, bytes);
-}
-
-/// Value equality for fields: text by bytes, lists and arrays element by element,
-/// floats by bits so that NaN equals itself.
-pub fn equal(comptime F: type, a: F, b: F) bool {
-    switch (@typeInfo(F)) {
-        .optional => |opt| {
-            if (a == null or b == null) return a == null and b == null;
-            return equal(opt.child, a.?, b.?);
-        },
-        .pointer => |ptr| {
-            if (a.len != b.len) return false;
-            if (ptr.child == u8) return std.mem.eql(u8, a, b);
-            for (a, b) |x, y| if (!equal(ptr.child, x, y)) return false;
-            return true;
-        },
-        .array => |a_info| {
-            for (a, b) |x, y| if (!equal(a_info.child, x, y)) return false;
-            return true;
-        },
-        .float => |f| return @as(@Int(.unsigned, f.bits), @bitCast(a)) == @as(@Int(.unsigned, f.bits), @bitCast(b)),
-        // aegis's `Checked` and `Saturating` hold their integer in a struct,
-        // and a type that reads itself may be any aggregate.
-        .@"struct", .@"union" => return std.meta.eql(a, b),
-        else => return a == b,
-    }
 }
 
 test "render a value" {

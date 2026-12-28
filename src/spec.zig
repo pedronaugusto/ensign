@@ -207,6 +207,10 @@ pub fn Requires(comptime T: type) type {
         option: Field(T),
         /// Each must be given whenever `option` is.
         needs: []const Field(T),
+        /// The rule holds only while each option named here has the value
+        /// given, whatever gave it: `.when = .{ .mode = .remote }` with
+        /// `.option = .mode` asks for `needs` beside `--mode=remote` alone.
+        when: Partial(T) = .{},
     };
 }
 

@@ -792,10 +792,10 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         fn relations(self: *Self, st: *State) Error!void {
             inline for (s.requires) |r| {
                 const subject = info.options[comptime indexOf(@tagName(r.option))];
-                if (self.given.isSet(subject.index)) inline for (r.needs) |f| {
+                if (self.given.isSet(subject.index) and value.holds(C, self.out, r.when)) inline for (r.needs) |f| {
                     const need = info.options[comptime indexOf(@tagName(f))];
                     if (!self.given.isSet(need.index))
-                        return st.fail(error.MissingOption, .{ .problem = .required_by, .option = comptime outline.spelledWithValue(need), .other = "--" ++ subject.long, .env = need.meta.env });
+                        return st.fail(error.MissingOption, .{ .problem = .required_by, .option = comptime outline.spelledWithValue(need), .other = comptime outline.spaced(outline.condition(info, r)), .env = need.meta.env });
                 };
             }
             inline for (s.required_groups) |group| {
