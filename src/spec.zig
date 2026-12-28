@@ -144,6 +144,12 @@ pub fn Spec(comptime T: type) type {
         /// field itself. The command line wins over the environment, the
         /// environment over an implied value, and that over the default.
         implies: []const Implies(T) = &.{},
+        /// The value an option takes when it is given without one:
+        /// `.bare = .{ .color = .always }` reads `--color` as
+        /// `--color=always`. Such an option takes a value only when it is
+        /// attached, `--color=never` or `-cnever`; the next argument is never
+        /// its value. For options of one value.
+        bare: Partial(T) = .{},
         examples: []const Example = &.{},
         sections: []const Section = &.{},
         /// The help flag; null leaves `--help` to the program.

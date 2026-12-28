@@ -44,6 +44,9 @@ pub const Opt = struct {
     attrs: std.lang.Type.Struct.FieldAttributes,
     /// Help shows `--[no-]name`: the flag is true by default or optional.
     shows_negation: bool,
+    /// Its value may be left out: `Info.bareValue` is then taken, and a value
+    /// is read only when attached.
+    bare: bool,
 
     /// Whether the option reads a value after its name.
     pub fn takesValue(comptime o: Opt) bool {
@@ -95,6 +98,11 @@ pub const Info = struct {
         return declared(i.T).*;
     }
 
+    /// The value `o` takes when it is given without one; `o.bare` holds.
+    pub fn bareValue(comptime i: Info, comptime o: Opt) o.Field {
+        return @field(i.specOf().bare, o.field).?;
+    }
+
     /// Whether the command answers `--version`.
     pub fn version(comptime i: Info) ?spec.Flag {
         const s = i.specOf();
@@ -144,7 +152,7 @@ pub fn info(comptime T: type) Info {
                 continue;
             }
             const meta = @field(s.options, name);
-            const o = option(T, name, F, attrs, meta, if (meta.positional) positionals.len else options.len);
+            const o = option(T, name, F, attrs, meta, if (meta.positional) positionals.len else options.len, @field(s.bare, name) != null);
             if (meta.positional) positionals = positionals ++ .{o} else options = options ++ .{o};
         }
         const result: Info = .{ .T = T, .options = options, .positionals = positionals, .commands = commands };
@@ -180,7 +188,7 @@ fn subsOf(comptime T: type, comptime field: [:0]const u8, comptime F: type, comp
     return .{ .field = field, .Union = U, .optional = optional, .list = list };
 }
 
-fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, comptime attrs: anytype, comptime meta: spec.Option, comptime index: usize) Opt {
+fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, comptime attrs: anytype, comptime meta: spec.Option, comptime index: usize, comptime bare: bool) Opt {
     const where = @typeName(T) ++ "." ++ name;
     const has_default = attrs.default_value_ptr != null;
     const aliases = meta.aliases ++ meta.hidden_aliases;
@@ -213,6 +221,7 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
         if (meta.short != null or meta.long != null or aliases.len != 0) @compileError("ensign: " ++ where ++ ": a positional has no option names");
         if (meta.global or meta.env != null) @compileError("ensign: " ++ where ++ ": a positional cannot be global or read the environment");
     }
+    if (bare and (kind != .single or meta.positional)) @compileError("ensign: " ++ where ++ ": .bare gives an option of one value the value it takes without one; this field is " ++ if (meta.positional) "a positional" else if (kind == .list) "a list" else "no option with a value");
     const long = if (meta.positional) "" else meta.long orelse text.dashed(name);
     if (!meta.positional) {
         checkName(T, long, "option");
@@ -237,6 +246,7 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
         .attrs = attrs,
         .value_name = meta.value_name orelse text.upper(if (meta.positional) name else long),
         .shows_negation = kind == .flag and meta.negatable and (optional or (has_default and attrs.defaultValue(F).? == true)),
+        .bare = bare,
     };
 }
 
@@ -345,6 +355,9 @@ fn validate(comptime i: Info) void {
             if (o.optional and @field(rule.sets, name).? == null) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " implies null for --" ++ o.long ++ ", which no command line gives; imply a value");
         }
         if (!any) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " implies nothing; give .sets a value");
+    }
+    for (i.options) |o| {
+        if (o.bare and o.optional and i.bareValue(o) == null) @compileError("ensign: " ++ where ++ ": --" ++ o.long ++ " given without a value holds null, which is what it holds when it is not given; name a value");
     }
     if (i.commands) |c| {
         var names: []const []const u8 = &.{};

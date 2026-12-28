@@ -490,6 +490,10 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                     @field(self.out, o.field) +|= 1;
                 },
                 .single, .list => {
+                    if (o.bare) if (attached == null) {
+                        @field(self.out, o.field) = comptime info.bareValue(o);
+                        return;
+                    };
                     const bytes = attached orelse cursor.next() orelse
                         return st.fail(error.MissingValue, .{ .problem = .missing_value, .option = display(o), .expected = value.expected(o.Value) });
                     if (o.kind == .single) {

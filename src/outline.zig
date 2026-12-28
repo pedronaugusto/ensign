@@ -126,7 +126,9 @@ fn flagRow(comptime f: spec.Flag, comptime help: []const u8) Row {
 
 /// What follows an option's names in its row.
 fn valueSpans(comptime o: model.Opt) []const Span {
-    const single: []const Span = &.{ .{ .mark = .plain, .bytes = " " }, .{ .mark = .value, .bytes = "<" ++ o.value_name ++ ">" } };
+    const named: Span = .{ .mark = .value, .bytes = "<" ++ o.value_name ++ ">" };
+    if (o.bare) return &.{ .{ .mark = .plain, .bytes = "[=" }, named, .{ .mark = .plain, .bytes = "]" } };
+    const single: []const Span = &.{ .{ .mark = .plain, .bytes = " " }, named };
     return switch (o.kind) {
         .flag => &.{},
         .count => &.{.{ .mark = .plain, .bytes = "..." }},
@@ -137,7 +139,15 @@ fn valueSpans(comptime o: model.Opt) []const Span {
 
 /// `--name <VALUE>`, or `--name` for a flag or count: an option in a message.
 pub fn spelledWithValue(comptime o: model.Opt) []const u8 {
-    return "--" ++ o.long ++ if (o.takesValue()) " <" ++ o.value_name ++ ">" else "";
+    return "--" ++ o.long ++ valueText(o, " ");
+}
+
+/// What an option takes, after its name and `space`: `<VALUE>`, or `[=<VALUE>]`
+/// with no space where it may be left out.
+fn valueText(comptime o: model.Opt, comptime space: []const u8) []const u8 {
+    if (!o.takesValue()) return "";
+    const named = "<" ++ o.value_name ++ ">";
+    return if (o.bare) "[=" ++ named ++ "]" else space ++ named;
 }
 
 /// A subcommand's line in its parent's list.
@@ -154,11 +164,15 @@ pub fn positional(comptime p: model.Opt) []const u8 {
     return if (p.kind == .list) name ++ "..." else name;
 }
 
-/// An option's help with what else a reader needs: its default, its
-/// variable, its possible values, and the options it requires and implies.
+/// An option's help with what else a reader needs: its default, the value it
+/// takes without one, its variable, its possible values, and the options it requires and implies.
 fn describe(comptime i: model.Info, comptime o: model.Opt) []const u8 {
     var out: []const u8 = o.meta.help;
     if (defaultText(o)) |d| out = noted(out, "default:", d);
+    if (o.bare) {
+        const v = i.bareValue(o);
+        out = noted(out, "without" ++ text.glue ++ "a" ++ text.glue ++ "value:", one(o.Value, if (o.optional) v.? else v));
+    }
     if (o.meta.env) |name| out = noted(out, "env:", name);
     if (kinds.of(o.Value) == .enumeration and o.kind != .count) {
         var values: []const u8 = "";
@@ -253,7 +267,7 @@ pub fn usageWords(comptime i: model.Info) []const []const u8 {
     for (i.options) |o| {
         if (o.meta.hidden) continue;
         if (o.required) {
-            words = words ++ .{"--" ++ o.long ++ text.glue ++ "<" ++ o.value_name ++ ">" ++ (if (o.kind == .list) "..." else "")};
+            words = words ++ .{"--" ++ o.long ++ valueText(o, text.glue) ++ (if (o.kind == .list) "..." else "")};
         } else optional = true;
     }
     if (optional) words = .{"[options]"} ++ words;

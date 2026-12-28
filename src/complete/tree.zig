@@ -34,6 +34,10 @@ pub const Entry = struct {
     values: []const []const u8 = &.{},
     help: []const u8,
     hidden: bool,
+    /// It takes its value only attached, `--name=value`: the next word is not
+    /// its value. The scripts name such a spelling's kind `attached`, and the
+    /// value's as that of `path:spelling=`.
+    attached: bool = false,
     /// What answers when `kind` is `program`.
     completer: ?completer.Completer = null,
 };
@@ -168,6 +172,7 @@ fn entry(comptime o: model.Opt) Entry {
         .values = valuesOf(o),
         .help = firstLine(o.meta.help),
         .hidden = o.meta.hidden,
+        .attached = o.bare,
         .completer = completerOf(o),
     };
 }
@@ -199,7 +204,8 @@ fn completerOf(comptime o: model.Opt) ?completer.Completer {
 
 /// A key a script may ask the program about, and what answers it.
 pub const Answer = struct {
-    /// `path:spelling`, or `path:#index` for a positional.
+    /// `path:spelling`, `path:spelling=` for an option that takes its value
+    /// only attached, or `path:#index` for a positional.
     key: []const u8,
     completer: completer.Completer,
     /// For a list positional, the first index it takes: every `path:#n` from
@@ -213,7 +219,7 @@ pub fn answers(comptime T: type) []const Answer {
     var out: []const Answer = &.{};
     for (nodes(T)) |node| {
         for (node.entries) |e| if (e.completer) |c| for (e.spellings) |spelling| {
-            out = out ++ .{Answer{ .key = node.path ++ ":" ++ spelling, .completer = c }};
+            out = out ++ .{Answer{ .key = node.path ++ ":" ++ spelling ++ valueKey(e), .completer = c }};
         };
         for (node.positionals, 0..) |p, n| if (p.completer) |c| {
             out = out ++ .{Answer{ .key = std.fmt.comptimePrint("{s}:#{d}", .{ node.path, n }), .completer = c, .from = if (p.list) n else null }};
@@ -259,6 +265,16 @@ pub const number = "number";
 
 /// What the scripts name the kind of `path:external` where `Node.external` holds.
 pub const external_name = "external";
+
+/// What follows a spelling in the key its value is asked about by.
+pub fn valueKey(e: Entry) []const u8 {
+    return if (e.attached) "=" else "";
+}
+
+/// The kind of a spelling to the walk of the words before the cursor.
+pub fn walkName(e: Entry) []const u8 {
+    return if (e.attached) "attached" else kindName(e.kind);
+}
 
 /// The kinds as the scripts name them.
 pub fn kindName(kind: Kind) []const u8 {

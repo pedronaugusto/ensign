@@ -1,0 +1,111 @@
+//! What an option takes: a value that may be left out, and several values;
+//! how each is parsed, written back, shown and completed.
+const std = @import("std");
+const ensign = @import("../ensign.zig");
+const support = @import("support.zig");
+const shells = @import("shells.zig");
+
+const When = enum { auto, always, never };
+
+const Show = struct {
+    color: When = .auto,
+    pager: ?[]const u8 = null,
+    verbose: bool = false,
+    shade: enum { dark, light } = .dark,
+
+    pub const spec: ensign.Spec(@This()) = .{
+        .name = "show",
+        .options = .{
+            .color = .{ .short = 'c', .value_name = "WHEN", .env = "SHOW_COLOR", .help = "When to colour" },
+            .pager = .{ .short = 'p', .help = "Page the output" },
+            .verbose = .{ .short = 'v' },
+            .shade = .{ .positional = true },
+        },
+        .bare = .{ .color = .always, .pager = "less" },
+    };
+};
+
+test "an option given without a value takes the declared one, and never the next argument" {
+    try std.testing.expectEqual(When.auto, (try support.parsed(Show, &.{})).color);
+    const bare = try support.parsed(Show, &.{ "--color", "light" });
+    try std.testing.expectEqual(When.always, bare.color);
+    try std.testing.expect(bare.shade == .light);
+    try std.testing.expectEqual(When.never, (try support.parsed(Show, &.{"--color=never"})).color);
+    try std.testing.expectEqual(When.never, (try support.parsed(Show, &.{"-cnever"})).color);
+    try std.testing.expectEqual(When.never, (try support.parsed(Show, &.{"-c=never"})).color);
+    const cluster = try support.parsed(Show, &.{ "-vc", "light" });
+    try std.testing.expect(cluster.verbose and cluster.color == .always and cluster.shade == .light);
+    try std.testing.expectEqualStrings("less", (try support.parsed(Show, &.{"-p"})).pager.?);
+    try std.testing.expectEqualStrings("", (try support.parsed(Show, &.{"--pager="})).pager.?);
+    // A later one replaces an earlier one, with a value or without.
+    try std.testing.expectEqual(When.always, (try support.parsed(Show, &.{ "--color=never", "--color" })).color);
+}
+
+test "an option whose value may be left out refuses one that does not parse" {
+    try support.fails(Show, &.{"--color="}, error.InvalidValue, "show: invalid value '' for '--color': expected one of auto, always, never");
+    try support.fails(Show, &.{"-cv"}, error.InvalidValue, "show: invalid value 'v' for '--color': expected one of auto, always, never");
+}
+
+test "the variable of an option whose value may be left out holds a value" {
+    var env = try support.environ(&.{.{ "SHOW_COLOR", "never" }});
+    defer env.deinit();
+    try std.testing.expectEqual(When.never, (try support.parsedWith(Show, &.{}, .{ .environ = &env })).color);
+    try std.testing.expectEqual(When.always, (try support.parsedWith(Show, &.{"--color"}, .{ .environ = &env })).color);
+}
+
+test "help and the manual page show that a value may be left out, and what stands for it" {
+    var buffer: [4096]u8 = undefined;
+    const page = try support.helpPage(Show, &.{"--help"}, 200, &buffer);
+    try std.testing.expect(std.mem.find(u8, page, "  -c, --color[=<WHEN>]   When to colour [default: auto] [without a value: always] [env: SHOW_COLOR]") != null);
+    try std.testing.expect(std.mem.find(u8, page, "  -p, --pager[=<PAGER>]  Page the output [without a value: less]\n") != null);
+    var w: std.Io.Writer = .fixed(&buffer);
+    try ensign.writeManPage(Show, &w, .{});
+    try std.testing.expect(std.mem.find(u8, w.buffered(), "\\fB\\-c\\fR, \\fB\\-\\-color\\fR[=\\fI<WHEN>\\fR]\n") != null);
+}
+
+test "render writes the value of an option that may leave it out, and it parses back" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    for ([_]Show{ .{}, .{ .color = .always, .pager = "less" }, .{ .color = .never, .pager = "", .shade = .light } }) |v| {
+        const back = try support.parsed(Show, try ensign.render(Show, arena.allocator(), v));
+        try std.testing.expectEqual(v.color, back.color);
+        try std.testing.expectEqual(v.shade, back.shade);
+        try std.testing.expectEqual(v.pager == null, back.pager == null);
+        if (v.pager) |pager| try std.testing.expectEqualStrings(pager, back.pager.?);
+    }
+}
+
+/// Runs `cases` in every shell that is installed.
+fn completes(comptime T: type, name: []const u8, cases: []const shells.Case) !void {
+    for (std.enums.values(ensign.Shell)) |shell| {
+        shells.check(T, shell, name, cases) catch |err| switch (err) {
+            error.SkipZigTest => {},
+            else => return err,
+        };
+    }
+}
+
+test "every shell completes a value that is attached, and takes the next word for no value" {
+    try completes(Show, "show", &.{
+        .{ .line = "show --color=n", .want = "--color=never" },
+        .{ .line = "show --color ", .want = "dark light" },
+        .{ .line = "show -c ", .want = "dark light" },
+        .{ .line = "show -vc l", .want = "light" },
+        // What is attached to a short option is its value, not more of them.
+        .{ .line = "show -cp ", .want = "dark light" },
+    });
+}
+
+/// The program answers what the value completes to.
+fn hosts(c: *ensign.Completion) ensign.Completion.Error!void {
+    try c.add("alpha", "");
+}
+
+test "the program is asked about an attached value by a key of its own" {
+    const Asked = struct {
+        host: []const u8 = "",
+        pub const spec: ensign.Spec(@This()) = .{ .options = .{ .host = .{ .complete = hosts } }, .bare = .{ .host = "local" } };
+    };
+    try std.testing.expect(ensign.completionRequest(Asked, "1::--host=", &.{""}).completer != null);
+    try std.testing.expect(ensign.completionRequest(Asked, "1::--host", &.{""}).completer == null);
+}

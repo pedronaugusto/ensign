@@ -36,7 +36,7 @@ const completer =
     \\            $name = if ($equals -ge 0) { $word.Substring(0, $equals) } else { $word }
     \\            $kind = Get-EnsignKind "${path}:$name"
     \\            if (-not $kind) { if (Test-EnsignRaw $path $count) { $done = $true; $count++ } }
-    \\            elseif ($kind -cne 'flag' -and $equals -lt 0) { $pending = $word }
+    \\            elseif ($kind -cne 'flag' -and $kind -cne 'attached' -and $equals -lt 0) { $pending = $word }
     \\        }
     \\        elseif ($word -match '^-\.?[0-9]' -and (Get-EnsignKind "${path}:-#")) {
     \\            if (Test-EnsignRaw $path $count) { $done = $true }
@@ -49,7 +49,7 @@ const completer =
     \\                    if ($k -eq 1 -and (Test-EnsignRaw $path $count)) { $done = $true; $count++; break }
     \\                }
     \\                elseif ($kind -cne 'flag') {
-    \\                    if ($k -eq $word.Length - 1) { $pending = $word }
+    \\                    if ($k -eq $word.Length - 1 -and $kind -cne 'attached') { $pending = $word }
     \\                    break
     \\                }
     \\            }
@@ -73,6 +73,8 @@ const completer =
     \\        $prefix = $cur.Substring(0, $cur.IndexOf('=') + 1)
     \\        $key = "${path}:" + $cur.Substring(0, $cur.IndexOf('='))
     \\        $cur = $cur.Substring($prefix.Length)
+    \\        # The value of an option that takes one only attached has a key of its own.
+    \\        if (Get-EnsignKind "${key}=") { $key = "${key}=" }
     \\    }
     \\    $results = [System.Collections.Generic.List[System.Management.Automation.CompletionResult]]::new()
     \\    function Add-EnsignResult([string]$text, [string]$type, [string]$tip) {
@@ -138,7 +140,8 @@ fn lookups(nodes: []const Node, w: *Writer) Writer.Error!void {
     try w.writeAll("    function Get-EnsignKind([string]$key) {\n        switch -CaseSensitive -Exact ($key) {\n");
     for (nodes) |node| {
         for (node.entries) |e| for (e.spellings) |spelling| {
-            try w.print("            '{s}:{s}' {{ return '{s}' }}\n", .{ node.path, spelling, tree.kindName(e.kind) });
+            try w.print("            '{s}:{s}' {{ return '{s}' }}\n", .{ node.path, spelling, tree.walkName(e) });
+            if (e.attached) try w.print("            '{s}:{s}{s}' {{ return '{s}' }}\n", .{ node.path, spelling, tree.valueKey(e), tree.kindName(e.kind) });
         };
         if (node.numbers) try w.print("            '{s}:-#' {{ return '{s}' }}\n", .{ node.path, tree.number });
         if (node.raw) |index| try w.print("            '{s}:raw' {{ return '{d}' }}\n", .{ node.path, index });
@@ -155,7 +158,7 @@ fn lookups(nodes: []const Node, w: *Writer) Writer.Error!void {
     try w.writeAll("    function Get-EnsignValues([string]$key) {\n        switch -CaseSensitive -Exact ($key) {\n");
     for (nodes) |node| {
         for (node.entries) |e| if (e.kind == .values) for (e.spellings) |spelling| {
-            try w.print("            '{s}:{s}'", .{ node.path, spelling });
+            try w.print("            '{s}:{s}{s}'", .{ node.path, spelling, tree.valueKey(e) });
             try values(w, e.values);
         };
         for (node.positionals, 0..) |p, n| if (p.kind == .values and !p.list) {

@@ -237,7 +237,10 @@ optional is required, by the command line or the environment. A `[]const u8`
 is text, so a list of bytes is declared with a wider integer.
 
 Values are spelled `--name=value`, `--name value`, `-n value`, `-nvalue` or
-`-n=value`. Short flags cluster (`-abc`), and a short option that takes a value
+`-n=value`. An option named in `bare` may leave its value out: with
+`.bare = .{ .color = .always }`, `--color` alone is `--color=always`, and it
+takes a value only attached, `--color=never` or `-cnever`, so the argument
+after it is never read as its value. Short flags cluster (`-abc`), and a short option that takes a value
 ends its cluster with it (`-abo out.txt`, `-aboout.txt`). A value is taken as
 it is, dashes included: `--output --` sets the output to `--`. A later value
 replaces an earlier one, and a list adds to its own. `--` ends options; `-` is
@@ -366,7 +369,7 @@ UTF-8 as `\xNN`.
 
 | Call | Does |
 |---|---|
-| `Spec(T)` | The declaration type: `name`, `version`, `about`, `description`, `options`, `commands`, `conflicts`, `requires`, `required_groups`, `implies`, `examples`, `sections`, and the `help` and `version_flag` flags, null to leave them to the program |
+| `Spec(T)` | The declaration type: `name`, `version`, `about`, `description`, `options`, `commands`, `conflicts`, `requires`, `required_groups`, `implies`, `bare`, `examples`, `sections`, and the `help` and `version_flag` flags, null to leave them to the program |
 | `Option` | A field's `help`, `short`, `long`, `aliases`, `hidden_aliases`, `value_name`, `env`, `positional`, `count`, `global`, `hidden`, `negatable`, `delimiter`, `hint`, `complete`, `section` and `raw` |
 | `Command` | A subcommand's `help`, `name`, `aliases`, `hidden_aliases` and `hidden` |
 | `External` | The payload of a subcommand that takes any other name: the `name` given and its `args` |

@@ -135,7 +135,7 @@ const functions =
     \\                _ensign_<id>_kind "$path:${word%%=*}"
     \\                if [ -z "$REPLY" ]; then
     \\                    if _ensign_<id>_raw; then done=1; count=$((count + 1)); fi
-    \\                elif [ "$REPLY" != flag ] && [[ "$word" != *=* ]]; then pending="$word"; fi ;;
+    \\                elif [ "$REPLY" != flag ] && [ "$REPLY" != attached ] && [[ "$word" != *=* ]]; then pending="$word"; fi ;;
     \\            -?*)
     \\                _ensign_<id>_kind "$path:-#"
     \\                if [ "$REPLY" = number ] && [[ "$word" == -[0-9]* || "$word" == -.[0-9]* ]]; then
@@ -150,7 +150,7 @@ const functions =
     \\                    if [ -z "$REPLY" ]; then
     \\                        if [ $k -eq 2 ] && _ensign_<id>_raw; then done=1; count=$((count + 1)); break; fi
     \\                    elif [ "$REPLY" != flag ]; then
-    \\                        if [ $k -eq ${#word} ]; then pending="-${word:k-1:1}"; fi
+    \\                        if [ $k -eq ${#word} ] && [ "$REPLY" != attached ]; then pending="-${word:k-1:1}"; fi
     \\                        break
     \\                    fi
     \\                done ;;
@@ -168,6 +168,9 @@ const functions =
     \\    elif [ $done = 0 ] && [[ "$cur" == -*=* ]]; then
     \\        opt="${cur%%=*}"
     \\        lead="$opt="
+    \\        # The value of an option that takes one only attached has a key of its own.
+    \\        _ensign_<id>_kind "$path:$lead"
+    \\        if [ -n "$REPLY" ]; then opt="$lead"; fi
     \\    fi
     \\    value=${cur#"$lead"}
     \\    if [ -n "$opt" ]; then _ensign_<id>_complete "$path:$opt"; return 0; fi
@@ -200,8 +203,12 @@ pub fn lookups(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!v
     try writeAll(w, "_ensign_<id>_kind() {\n    case \"$1\" in\n", name);
     for (nodes) |node| {
         for (node.entries) |e| {
-            try pattern(w, node.path, e.spellings);
-            try w.print(") REPLY={s} ;;\n", .{tree.kindName(e.kind)});
+            try pattern(w, node.path, e.spellings, "");
+            try w.print(") REPLY={s} ;;\n", .{tree.walkName(e)});
+            if (e.attached) {
+                try pattern(w, node.path, e.spellings, tree.valueKey(e));
+                try w.print(") REPLY={s} ;;\n", .{tree.kindName(e.kind)});
+            }
         }
         if (node.numbers) try w.print("        '{s}:-#') REPLY={s} ;;\n", .{ node.path, tree.number });
         if (node.raw) |index| try w.print("        '{s}:raw') REPLY={d} ;;\n", .{ node.path, index });
@@ -213,7 +220,7 @@ pub fn lookups(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!v
     try writeAll(w, "_ensign_<id>_values() {\n    case \"$1\" in\n", name);
     for (nodes) |node| {
         for (node.entries) |e| if (e.kind == .values) {
-            try pattern(w, node.path, e.spellings);
+            try pattern(w, node.path, e.spellings, tree.valueKey(e));
             try words(w, ") REPLY='", e.values);
             try w.writeAll("' ;;\n");
         };
@@ -254,9 +261,9 @@ fn offers(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!void {
     try w.writeAll("        *) REPLY= ;;\n    esac\n}\n");
 }
 
-fn pattern(w: *Writer, path: []const u8, spellings: []const []const u8) Writer.Error!void {
+fn pattern(w: *Writer, path: []const u8, spellings: []const []const u8, suffix: []const u8) Writer.Error!void {
     try w.writeAll("        ");
-    for (spellings, 0..) |spelling, n| try w.print("{s}'{s}:{s}'", .{ if (n == 0) "" else "|", path, spelling });
+    for (spellings, 0..) |spelling, n| try w.print("{s}'{s}:{s}{s}'", .{ if (n == 0) "" else "|", path, spelling, suffix });
 }
 
 fn words(w: *Writer, prefix: []const u8, list: []const []const u8) Writer.Error!void {

@@ -65,7 +65,7 @@ const functions =
     \\                        set done 1
     \\                        set count (math $count + 1)
     \\                    end
-    \\                else if test "$kind" != flag; and not string match -q -- '*=*' $word
+    \\                else if test "$kind" != flag -a "$kind" != attached; and not string match -q -- '*=*' $word
     \\                    set pending $word
     \\                end
     \\            case '*'
@@ -84,7 +84,7 @@ const functions =
     \\                                break
     \\                            end
     \\                        else if test "$kind" != flag
-    \\                            if test $k = $n
+    \\                            if test $k = $n -a "$kind" != attached
     \\                                set pending "-"(string sub -s $k -l 1 -- $word)
     \\                            end
     \\                            break
@@ -148,6 +148,7 @@ const functions =
     \\    end
     \\    # What follows the `=` alone, where the word gives the option asked about; any other word is a value whole.
     \\    set -l option (string replace -r -- '^[^:]*:' '' $argv[1])
+    \\    set option (string replace -r -- '=$' '' $option)
     \\    if string match -q -- '--*' $option; and string match -q -- "$option=*" $cur
     \\        set cur (string replace -r '^[^=]*=' '' -- $cur)
     \\    end
@@ -173,18 +174,18 @@ fn kinds(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!void {
         if (node.external) try w.print("        case '{s}:external'\n            echo {s}\n", .{ node.path, tree.external_name });
     }
     for (nodes) |node| for (node.entries) |e| {
-        try w.writeAll("        case");
-        // A `?` in a pattern is any character, even quoted: `-?`, only ever a
-        // flag, is left out, and a spelling not named here takes no value.
-        for (e.spellings) |spelling| if (std.mem.findScalar(u8, spelling, '?') == null) try w.print(" '{s}:{s}'", .{ node.path, spelling });
-        try w.print("\n            echo {s}\n", .{tree.kindName(e.kind)});
+        try case(w, node.path, e.spellings, "");
+        try w.print("            echo {s}\n", .{tree.walkName(e)});
+        if (e.attached) {
+            try case(w, node.path, e.spellings, tree.valueKey(e));
+            try w.print("            echo {s}\n", .{tree.kindName(e.kind)});
+        }
     };
     try w.writeAll("    end\nend\n");
     try bash.writeAll(w, "function __ensign_<id>_values\n    switch $argv[1]\n", name);
     for (nodes) |node| for (node.entries) |e| if (e.kind == .values) {
-        try w.writeAll("        case");
-        for (e.spellings) |spelling| try w.print(" '{s}:{s}'", .{ node.path, spelling });
-        try w.writeAll("\n            printf '%s\\n'");
+        try case(w, node.path, e.spellings, tree.valueKey(e));
+        try w.writeAll("            printf '%s\\n'");
         for (e.values) |v| try w.print(" {s}", .{v});
         try w.writeByte('\n');
     };
@@ -198,6 +199,15 @@ fn kinds(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!void {
     try w.writeAll("        case '*'\n            return 1\n    end\nend\n");
 }
 
+/// A `case` line of the spellings' keys. A `?` in a pattern is any character,
+/// even quoted: `-?`, only ever a flag, is left out, and a spelling not named
+/// takes no value.
+fn case(w: *Writer, path: []const u8, spellings: []const []const u8, suffix: []const u8) Writer.Error!void {
+    try w.writeAll("        case");
+    for (spellings) |spelling| if (std.mem.findScalar(u8, spelling, '?') == null) try w.print(" '{s}:{s}{s}'", .{ path, spelling, suffix });
+    try w.writeByte('\n');
+}
+
 fn lines(node: Node, w: *Writer, name: []const u8) Writer.Error!void {
     for (node.entries) |e| {
         if (e.offered.len == 0) continue;
@@ -205,7 +215,7 @@ fn lines(node: Node, w: *Writer, name: []const u8) Writer.Error!void {
         for (e.offered) |spelling| {
             if (std.mem.startsWith(u8, spelling, "--")) try w.print(" -l {s}", .{spelling[2..]}) else try w.print(" -s '{s}'", .{spelling[1..]});
         }
-        try argument(w, e.kind, e.values, name, node.path, e.spellings[0]);
+        try argument(w, e.kind, e.values, name, node.path, e.spellings[0], e.attached);
         try description(w, e.help);
         try w.writeByte('\n');
     }
@@ -229,7 +239,7 @@ fn lines(node: Node, w: *Writer, name: []const u8) Writer.Error!void {
         var key: [24]u8 = undefined;
         switch (p.kind) {
             .file => try w.writeAll(" -F"),
-            else => try argument(w, p.kind, p.values, name, node.path, std.mem.print(&key, "#{d}", .{n}) catch unreachable), // glint-ignore: Z026 -- a usize in decimal fits 24 bytes
+            else => try argument(w, p.kind, p.values, name, node.path, std.mem.print(&key, "#{d}", .{n}) catch unreachable, false), // glint-ignore: Z026 -- a usize in decimal fits 24 bytes
         }
         try w.writeByte('\n');
     }
@@ -242,21 +252,23 @@ fn start(w: *Writer, name: []const u8, path: []const u8) Writer.Error!void {
 }
 
 /// What a value takes: `-x` requires one and offers no files, `-r -F`
-/// requires one and offers files.
-fn argument(w: *Writer, kind: tree.Kind, values: []const []const u8, name: []const u8, path: []const u8, spelling: []const u8) Writer.Error!void {
+/// requires one and offers files. Without `-r`, which `-x` holds too, fish
+/// completes a value only when it is attached: `-f` alone offers no files there.
+fn argument(w: *Writer, kind: tree.Kind, values: []const []const u8, name: []const u8, path: []const u8, spelling: []const u8, attached: bool) Writer.Error!void {
+    const only = if (attached) " -f" else " -x";
     switch (kind) {
         .program => {
-            try w.writeAll(" -x -a '(__ensign_");
+            try w.print("{s} -a '(__ensign_", .{only});
             try tree.writeIdentifier(w, name);
-            try w.print("_ask \"{s}:{s}\")'", .{ path, spelling });
+            try w.print("_ask \"{s}:{s}{s}\")'", .{ path, spelling, if (attached) "=" else "" });
         },
         .flag => {},
-        .text => try w.writeAll(" -x"),
-        .file => try w.writeAll(" -r -F"),
-        .directory => try w.writeAll(" -x -a '(__fish_complete_directories)'"),
-        .command => try w.writeAll(" -x -a '(__fish_complete_command)'"),
+        .text => try w.writeAll(only),
+        .file => try w.writeAll(if (attached) " -F" else " -r -F"),
+        .directory => try w.print("{s} -a '(__fish_complete_directories)'", .{only}),
+        .command => try w.print("{s} -a '(__fish_complete_command)'", .{only}),
         .values => {
-            try w.writeAll(" -x -a '");
+            try w.print("{s} -a '", .{only});
             for (values, 0..) |v, n| try w.print("{s}{s}", .{ if (n == 0) "" else " ", v });
             try w.writeByte('\'');
         },

@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - `ensign.Option.hidden_aliases` and `ensign.Command.hidden_aliases`: names that parse and are shown nowhere.
+- `ensign.Spec(T).bare`: the value an option takes when it is given without one, so that `--color` alone is `--color=always`. Such an option takes a value only when it is attached. Help, the manual page and the completion scripts know it.
 
 ### Changed
 

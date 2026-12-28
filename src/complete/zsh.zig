@@ -83,7 +83,7 @@ const functions =
     \\                _ensign_<id>_kind "${ensign_path}:${word%%=*}"
     \\                if [[ -z $REPLY ]]; then
     \\                    if _ensign_<id>_raw; then done=1; (( count++ )); fi
-    \\                elif [[ $REPLY != flag && $word != *=* ]]; then pending="$word"; fi ;;
+    \\                elif [[ $REPLY != flag && $REPLY != attached && $word != *=* ]]; then pending="$word"; fi ;;
     \\            -?*)
     \\                _ensign_<id>_kind "${ensign_path}:-#"
     \\                if [[ $REPLY == number && ( $word == -[0-9]* || $word == -.[0-9]* ) ]]; then
@@ -97,7 +97,7 @@ const functions =
     \\                    if [[ -z $REPLY ]]; then
     \\                        if (( k == 2 )) && _ensign_<id>_raw; then done=1; (( count++ )); break; fi
     \\                    elif [[ $REPLY != flag ]]; then
-    \\                        if (( k == ${#word} )); then pending="-${word[k]}"; fi
+    \\                        if [[ $REPLY != attached ]] && (( k == ${#word} )); then pending="-${word[k]}"; fi
     \\                        break
     \\                    fi
     \\                    (( k++ ))
@@ -117,6 +117,9 @@ const functions =
     \\        value="${cur#*=}"
     \\        # Up to the first `=`: without the 1, up to the last.
     \\        compset -P 1 '*='
+    \\        # The value of an option that takes one only attached has a key of its own.
+    \\        _ensign_<id>_kind "${ensign_path}:$opt="
+    \\        [[ -n $REPLY ]] && opt="$opt="
     \\    fi
     \\    if [[ -n $opt ]]; then _ensign_<id>_complete "${ensign_path}:$opt"; return; fi
     \\    if (( ! done )) && [[ $cur == -* ]]; then
