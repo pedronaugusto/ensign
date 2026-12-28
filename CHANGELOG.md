@@ -15,6 +15,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ensign.Options` is a function of the arguments' type: write `ensign.Options(T)` where the type is named; literals passed to `ensign.parse` and `ensign.parseArgs` stay as they are.
 - `ensign.Error` and `ensign.ArgsError` have two new members, `ArgumentFile` and `Canceled`, and `ensign.Problem` has `argument_file`: a `switch` over them without `else` needs the new prongs.
 - `ensign.Shell` has two new members, `elvish` and `nushell`: a `switch` over it without `else` needs the new prongs.
+- An option whose `ensign.Option.section` is `Commands` does not compile in a command that has subcommands: the two would share a heading.
 
 ### Added
 
@@ -22,13 +23,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ensign.Spec(T).bare`: the value an option takes when it is given without one, so that `--color` alone is `--color=always`. Such an option takes a value only when it is attached. Help, the manual page and the completion scripts know it.
 - `ensign.mistake` and `ensign.Mistake`: a mistake the program finds in arguments that parsed, as the diagnostic the parser would give, with the command and the usage; `ensign.exitWith` prints a diagnostic as `parseOrExit` does and exits with status 2. `ensign.Diagnostic.message` holds words of the program's own.
 - `ensign.Spec(T).groups` and `ensign.Group`: the headings of options and subcommands in help, in order, each with a line of its own; a `section` that names none of them does not compile. `ensign.Command.section` lists a subcommand under a heading, and a positional's `ensign.Option.section` is read, where it was ignored.
-- `ensign.Option.values` and `ensign.Value`: help for the values of an enum, listed one a line in help and the manual page and shown beside the value by zsh, fish and PowerShell.
+- `ensign.Option.values` and `ensign.Value`: help for the values of an enum, listed one a line in help and the manual page and shown beside the value by every shell that describes what it offers.
 - `ensign.Style` and `ensign.terminalStyle`: the width help and mistakes are wrapped to, and whether they are coloured. `ensign.parseOrExit` and `ensign.exitWith` colour headings, names and the command a mistake is in where a terminal reads escape sequences, unless `NO_COLOR` is set or `TERM` is `dumb`.
 - `ensign.Spec(T).help_command`: a subcommand that prints help, `tool help remote add` what `tool remote add --help` prints. Help lists it, and every shell completes the commands after it.
 - An option whose field is an array, `[N]T`, takes N values at once, `--at 3 4`, and with a `delimiter` takes them in one argument, `--size=80x24`.
 - `ensign.Spec(T).requires` takes `when`: the rule holds only while the options named there have those values, `--mode=remote` needs `--url`. Help shows what an option conflicts with.
 - `ensign.Origins`, `ensign.Origin` and `ensign.parseOrExitWith`: what gave each field its value, the command line, the environment, an option that implies it or its default, in a struct of the same fields.
-- `ensign.Spec(T).argument_files` and `ensign.ArgumentFiles`: `@path` is replaced by the lines of that file, one argument a line, within the bytes and the depth the declaration states. `ensign.Options(T).io` reads them.
+- `ensign.Spec(T).argument_files` and `ensign.ArgumentFiles`: `@path` is replaced by the lines of that file, one argument a line, within the bytes and the depth the declaration states, but not in a value, after `--` or among raw arguments. `ensign.Options(T).io` reads them.
 - `ensign.writeMarkdown`, `ensign.MarkdownOptions` and `ensign.MarkdownError`: a command and those below it as one CommonMark document, with the sections, options and notes help has.
 - Completion scripts for Elvish and Nushell.
 
@@ -42,6 +43,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - A control character in the first line of a help text is written as a space in a completion script.
+- `ensign.render` leaves out an option or a positional whose type reads itself and holds text when the text is its default's, wherever its bytes are.
 
 ## [0.5.0] - 2026-12-25
 

@@ -54,7 +54,7 @@ spellings, and what each takes.
 
 - **Groups.** An option's and a command's `section` name the heading it stands under. `groups` gives the headings an order and a line
   of text; once a command declares any, a `section` that is not among them does not compile, so a misspelt heading is
-  an error and not a second section. Commands and options never share a heading.
+  an error and not a second section. Commands and options never share a heading, the built-in flags and `@<FILE>` included.
 - **Values.** `values` gives an enum's values their help. It stands on the option and not on the enum, so an enum from
   another package can have it, and each name is checked against the enum. Values with help are listed one a line, and
   every shell that shows a description shows it.
@@ -93,8 +93,8 @@ A `requires` with `when` applies only while the options named there hold those v
   the field at fault; `exitWith` prints it as `parseOrExit` does. There is no check hook in the
   declaration: it would run before the program can open anything, and be a second way.
 - **Arguments from a file.** `argument_files` turns `@path` into the lines of that file, one argument a line with no quoting,
-  only where the parser would read an option, a command or a positional: never as an option's value, after `--`, or among
-  arguments passed on as given. The declaration states the most bytes, over all the files of one command line, and the
+  only where the parser would read an option, a command or a positional: never as an option's value, after `--`, or as one
+  of the arguments passed on as given, the first included, since the program wrapped may read `@path` itself. The declaration states the most bytes, over all the files of one command line, and the
   deepest nesting; neither has a default. The cursor that reads files exists only for a declaration that asks.
 
 ## Completion
@@ -117,7 +117,8 @@ Each script quotes by its own shell's rules, in one function of its file: names 
 and `+` by the model, and help text may be anything. Control characters in help are written as spaces. An option that takes
 its value only attached is a flag to the walk, and its value is asked about as `path:--name=`; one that takes N values has
 `path:--name#`, the number. Elvish and Nushell have no matching syntax the scripts could share with another shell, so each
-has the walk in its own language.
+has the walk in its own language. Nushell hands its one external completer a record since 0.116 and handed it the words
+before; the script takes either, and gives the completer it replaced the form that one reads.
 
 ## Manual pages
 

@@ -163,9 +163,10 @@ Try 'usage build --help' for more information.
 
 and exits with status 2. A mistake the program finds itself, once it has
 looked at the values, is told the same way: `mistake` makes it into a
-diagnostic of the command that was given, naming the field as help spells it, and
-`exitWith` prints it and exits with status 2. A program that handles mistakes itself calls `parse`
-on any slice of arguments, and a `Diagnostic` says what went wrong:
+diagnostic of the command that was given, naming the field as help spells it,
+and `exitWith` prints it and exits with status 2. A program that handles
+mistakes itself calls `parse` on any slice of arguments, and a `Diagnostic` says
+what went wrong:
 
 <!-- BEGIN GENERATED zig build docs -- handled -->
 ```zig
@@ -274,7 +275,8 @@ Arguments may come from a file where the declaration bounds them,
 `.argument_files = .{ .max_bytes = 1 << 20, .max_depth = 4 }`: `@path`, where an
 option, a command or a positional stands, is replaced by the lines of the file,
 one argument a line, as it is, with no quotes and no comments. An option's
-value, what follows `--` and what is passed on as given are never read so. The
+value, what follows `--` and what is passed on as given, its first argument
+among them, are never read so. The
 bytes are counted over all the files of a command line, and a file may name
 another as deep as `max_depth`. The arguments borrow what is read, so `parse`
 is given an arena and an `io` there; `parseOrExit` does both. Without the
@@ -346,7 +348,8 @@ own:
 },
 ```
 
-With groups declared, a `section` that names none of them does not compile.
+With groups declared, a `section` that names none of them does not compile, nor
+ever does one heading over both options and subcommands.
 An enum's values are named after an option's help; with `values` each has a
 line and help of its own, which shells that describe what they offer show too:
 `.values = &.{.{ .name = "auto", .help = "When a terminal reads it" }}`. Help
@@ -367,8 +370,8 @@ an `External` command is named or a `raw` positional has begun, what follows is
 as given, and no option or subcommand of the program is offered. A
 candidate or a path the shell would read as more than one word is inserted
 quoted. The bash script runs on bash 3.2 and later. Nushell has one external
-completer for every program: source the script after setting yours, and it is
-asked about every program but this one.
+completer for every program: source the script after setting yours, a closure of
+one parameter, and it is asked about every program but this one.
 
 Where only the program knows the values (branches, hosts, targets), a field
 names a completer, `.complete = targets`, or its type declares one in
@@ -445,7 +448,7 @@ UTF-8 as `\xNN`.
 | `Outcome(T)` | `.parsed`, or `.help` and `.version`, which `write` themselves, or `.complete`, a completion script's request |
 | `Error` | `UnknownOption`, `UnknownCommand`, `UnexpectedArgument`, `MissingValue`, `UnexpectedValue`, `InvalidValue`, `MissingOption` (a required option, one a given option requires, or none of a required group), `MissingArgument`, `MissingCommand`, `Conflict`, `ArgumentFile` (a file of arguments that cannot be read or passes its bounds), `Canceled` (while one was read), `OutOfMemory` |
 | `Diagnostic` | What went wrong: `writeMessage` writes one line, `write` adds the usage and where help is |
-| `mistake(T, value, C, Mistake(C))` | The diagnostic of a mistake the program found in the arguments of the command `C`: an `invalid` value, a `missing` field, one that `needs` another, a `conflict`, or `other` words |
+| `mistake(T, value, C, Mistake(C))` | The diagnostic of a mistake the program found in the arguments of the command `C`: an `invalid` value, a `missing` field, one that `needs` another, a `conflict`, or `other` words, which is all there is for a command without fields |
 | `exitWith(init, diagnostic)` | Prints a diagnostic as `parseOrExit` does, and exits with status 2 |
 | `free(T, gpa, value)` | Releases the lists `parse` allocated |
 | `writeHelp(T, writer, options)` | Writes the help of the command at `options.command`, under the program's `name` and in a `style` |
