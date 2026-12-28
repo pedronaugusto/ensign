@@ -57,6 +57,29 @@ test "the environment gives an option and what it requires alike" {
     try std.testing.expectEqualStrings("c", v.cert.?);
 }
 
+test "a rule that holds at a value reads a type of the program's own by what it holds" {
+    const Host = struct {
+        name: []const u8,
+        pub const ensign_value = .{ .contract = 1, .expected = "a host", .parse = parse };
+        pub fn parse(bytes: []const u8) ?@This() {
+            return if (bytes.len == 0) null else .{ .name = bytes };
+        }
+        pub fn format(h: @This(), w: *std.Io.Writer) std.Io.Writer.Error!void {
+            try w.writeAll(h.name);
+        }
+    };
+    const Send = struct {
+        host: ?Host = null,
+        key: ?[]const u8 = null,
+        pub const spec: ensign.Spec(@This()) = .{ .name = "send", .requires = &.{.{ .option = .host, .needs = &.{.key}, .when = .{ .host = .{ .name = "far" } } }} };
+    };
+    // The argument's bytes are not the declaration's own.
+    var far = "--host=far".*;
+    _ = try support.parsed(Send, &.{"--host=near"});
+    _ = try support.parsed(Send, &.{ &far, "--key=k" });
+    try support.fails(Send, &.{&far}, error.MissingOption, "send: '--host=far' needs '--key <KEY>'");
+}
+
 test "a required group takes one of its options, and with a conflict exactly one" {
     try support.fails(Serve, &.{}, error.MissingOption, "serve: missing one of '--token', '--password'");
     _ = try support.parsed(Serve, &.{"--password=p"});

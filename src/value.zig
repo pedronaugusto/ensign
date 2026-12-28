@@ -173,6 +173,7 @@ pub fn equal(comptime F: type, a: F, b: F) bool {
             return equal(opt.child, a.?, b.?);
         },
         .pointer => |ptr| {
+            if (ptr.size != .slice) return a == b;
             if (a.len != b.len) return false;
             if (ptr.child == u8) return std.mem.eql(u8, a, b);
             for (a, b) |x, y| if (!equal(ptr.child, x, y)) return false;
@@ -184,9 +185,21 @@ pub fn equal(comptime F: type, a: F, b: F) bool {
         },
         .float => |f| return @as(@Int(.unsigned, f.bits), @bitCast(a)) == @as(@Int(.unsigned, f.bits), @bitCast(b)),
         // aegis's `Checked` and `Saturating` hold their integer in a struct,
-        // and a type that reads itself may be any aggregate.
-        .@"struct", .@"union" => return std.meta.eql(a, b),
-        else => return a == b,
+        // and a type that reads itself may be any aggregate, of text too.
+        .@"struct" => |s| {
+            inline for (s.field_names, s.field_types) |name, Field| {
+                if (!equal(Field, @field(a, name), @field(b, name))) return false;
+            }
+            return true;
+        },
+        .@"union" => |u| {
+            if (u.tag_type == null) return std.meta.eql(a, b);
+            if (std.meta.activeTag(a) != std.meta.activeTag(b)) return false;
+            switch (a) {
+                inline else => |held, tag| return equal(@TypeOf(held), held, @field(b, @tagName(tag))),
+            }
+        },
+        else => return std.meta.eql(a, b),
     }
 }
 
@@ -199,6 +212,18 @@ pub fn holds(comptime T: type, v: *const T, comptime values: anytype) bool {
         }
     }
     return true;
+}
+
+test "text is equal by its bytes, inside a type of the program's too" {
+    const Host = struct { name: []const u8, port: ?u16 = null };
+    const Where = union(enum) { host: Host, here };
+    var bytes = "alpha".*;
+    try std.testing.expect(equal(Host, .{ .name = &bytes }, .{ .name = "alpha" }));
+    try std.testing.expect(!equal(Host, .{ .name = &bytes }, .{ .name = "alphb" }));
+    try std.testing.expect(!equal(Host, .{ .name = &bytes, .port = 1 }, .{ .name = "alpha" }));
+    try std.testing.expect(equal(Where, .{ .host = .{ .name = &bytes } }, .{ .host = .{ .name = "alpha" } }));
+    try std.testing.expect(!equal(Where, .{ .host = .{ .name = &bytes } }, .here));
+    try std.testing.expect(equal(Where, .here, .here));
 }
 
 test "values" {
