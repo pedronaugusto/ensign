@@ -125,7 +125,7 @@ pub const Slice = struct {
 /// borrow from the arguments and from the environment; lists are allocated
 /// with `gpa` and released with `free`.
 pub fn parseFrom(comptime T: type, gpa: Allocator, cursor: anytype, options: Options(T)) Error!Outcome(T) {
-    const s = model.declared(T);
+    const s = comptime model.declared(T);
     var st: State = .{
         .gpa = gpa,
         .environ = options.environ,
