@@ -3,5 +3,12 @@
   "rules": [
     {"id": "A004", "level": "gate"},
     {"id": "P003", "level": "gate"}
+  ],
+  "seams": [
+    {
+      "file": "src/files.zig",
+      "rules": ["A009"],
+      "reason": "ensign's input seam: the argument files a command line names, read within the bounds the declaration sets, and only where it sets them"
+    }
   ]
 }

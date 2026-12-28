@@ -163,7 +163,7 @@ const rejected = [_]struct { name: []const u8, error_text: []const u8 }{
     .{ .name = "heading_option", .error_text = "heading_option.T: --port and the subcommand run stand under one heading; give one of them another section" },
     .{ .name = "heading_global", .error_text = "heading_global.T: a global option and the subcommand run stand under one heading; give one of them another section" },
     .{ .name = "heading_help_command", .error_text = "heading_help_command.T: --help and the subcommand help stand under one heading; give one of them another section" },
-    .{ .name = "values_unknown", .error_text = "values_unknown.T.color: .values describes always, which is no value of " },
+    .{ .name = "values_unknown", .error_text = "values_unknown.T.color: .values describes always, which is no value of values_unknown.T__enum_0" },
     .{ .name = "values_twice", .error_text = "values_twice.T.color: .values describes auto twice" },
     .{ .name = "values_no_enum", .error_text = "values_no_enum.T.level: .values describes the values of an enum, and the field takes none" },
     .{ .name = "help_command_alone", .error_text = "help_command_alone.T: .help_command prints the help of subcommands, and there are none" },
