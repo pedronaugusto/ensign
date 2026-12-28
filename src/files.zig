@@ -2,6 +2,7 @@
 //! file in place of the argument that names it, within the bounds the
 //! declaration sets. Only a declaration that sets them builds one.
 const std = @import("std");
+const aegis = @import("aegis");
 const spec = @import("spec.zig");
 const Allocator = std.mem.Allocator;
 
@@ -44,8 +45,7 @@ pub fn Cursor(comptime Inner: type, comptime bounds: spec.ArgumentFiles) type {
         pub fn include(self: *Self, path: []const u8) error{ ArgumentFile, Canceled, OutOfMemory }!void {
             const io = self.io orelse return self.refuse("the program gave nothing to read files with");
             if (self.depth == bounds.max_depth) return self.refuse(std.fmt.comptimePrint("files name one another more than {d} deep", .{bounds.max_depth}));
-            // A limit is refused when it is reached, so it is one past what the files may hold.
-            const bytes = std.Io.Dir.cwd().readFileAlloc(io, path, self.gpa, .limited(self.left +| 1)) catch |err| return switch (err) {
+            const bytes = aegis.own.readFile(io, .cwd(), path, self.gpa, .fromRaw(self.left)) catch |err| return switch (err) {
                 error.OutOfMemory => error.OutOfMemory,
                 error.Canceled => error.Canceled,
                 error.StreamTooLong => self.refuse(std.fmt.comptimePrint("argument files hold more than {d} bytes", .{bounds.max_bytes})),

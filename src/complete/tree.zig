@@ -309,13 +309,15 @@ pub fn writeKinds(all: []const Node, w: *std.Io.Writer, comptime before: []const
 /// The first line of a help text, with a space for each control character: a
 /// tab or an escape in it would end or change what a script holds.
 fn firstLine(comptime help: []const u8) []const u8 {
-    const len = std.mem.findScalar(u8, help, '\n') orelse help.len;
-    var out: [len]u8 = help[0..len].*;
-    for (&out) |*c| {
-        if (std.ascii.isControl(c.*)) c.* = ' ';
-    }
-    const final = out;
-    return &final;
+    return comptime blk: {
+        const len = std.mem.findScalar(u8, help, '\n') orelse help.len;
+        var out: [len]u8 = help[0..len].*;
+        for (&out) |*c| {
+            if (std.ascii.isControl(c.*)) c.* = ' ';
+        }
+        const final = out;
+        break :blk &final;
+    };
 }
 
 /// Whether a program name can be written into every script as it is.
