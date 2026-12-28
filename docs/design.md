@@ -16,6 +16,7 @@ slice, help and completion scripts need no operating system; `process.zig` alone
 | `kinds.zig` | What a value's type is: `integer`, `float`, `boolean`, `enumeration`, `text`, `checked`, `duration`, `size`, `custom`, `none` |
 | `value.zig` | One value from its text (`read`), back to text (`write`), and the words for what was expected (`expected`) |
 | `lookup.zig` | Names to numbers: a table built at compile time, a few names compared in turn, more by one hash and usually one comparison |
+| `origin.zig` | What gave each field its value: `Origins(T)`, shaped as the arguments |
 | `parse.zig` | The command line read once against the model, one frame per command |
 | `diagnostic.zig` | What went wrong, in words, with the nearest known name |
 | `outline.zig` | What a person reads about a command: its sections, each row's term in marked pieces, its help and notes |
@@ -26,7 +27,7 @@ slice, help and completion scripts need no operating system; `process.zig` alone
 | `completer.zig` | Completions the program answers itself (`ENSIGN_COMPLETE`) |
 | `man.zig`, `markdown.zig` | The outline as roff with the man(7) macros, and as CommonMark |
 | `render.zig` | A value written back as the arguments that parse to it |
-| `process.zig` | `parseOrExit`, `exitWith`, `parseArgs`, `terminalStyle`, `terminalWidth` |
+| `process.zig` | `parseOrExit`, `parseOrExitWith`, `exitWith`, `parseArgs`, `terminalStyle`, `terminalWidth` |
 
 ## One path per value
 

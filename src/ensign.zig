@@ -11,6 +11,7 @@ const process = @import("process.zig");
 const rendering = @import("render.zig");
 const completer = @import("completer.zig");
 const man = @import("man.zig");
+const origin = @import("origin.zig");
 const mistakes = @import("mistake.zig");
 
 pub const Spec = spec.Spec;
@@ -25,6 +26,8 @@ pub const External = spec.External;
 
 pub const Error = parser.Error;
 pub const Options = parser.Options;
+pub const Origin = origin.Origin;
+pub const Origins = origin.Origins;
 pub const Outcome = parser.Outcome;
 pub const Help = parser.Help;
 pub const Version = parser.Version;
@@ -40,6 +43,7 @@ pub const free = parser.free;
 pub const ArgsError = process.ArgsError;
 pub const parseArgs = process.parseArgs;
 pub const parseOrExit = process.parseOrExit;
+pub const parseOrExitWith = process.parseOrExitWith;
 pub const exitWith = process.exitWith;
 pub const terminalStyle = process.terminalStyle;
 pub const terminalWidth = process.terminalWidth;
@@ -62,7 +66,7 @@ pub const commands = man.commands;
 /// Parses `args`, the arguments after the program's name, into a `T`.
 /// Text values borrow from `args` and the environment; lists are allocated
 /// with `gpa`, and `free` releases them.
-pub fn parse(comptime T: type, gpa: std.mem.Allocator, args: []const []const u8, options: Options) Error!Outcome(T) {
+pub fn parse(comptime T: type, gpa: std.mem.Allocator, args: []const []const u8, options: Options(T)) Error!Outcome(T) {
     var cursor: parser.Slice = .{ .args = args };
     return parser.parseFrom(T, gpa, &cursor, options);
 }
@@ -83,4 +87,5 @@ test {
     _ = completer;
     _ = man;
     _ = mistakes;
+    _ = origin;
 }

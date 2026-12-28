@@ -10,6 +10,7 @@ const kinds = @import("kinds.zig");
 const value = @import("value.zig");
 const help = @import("help.zig");
 const outline = @import("outline.zig");
+const origin = @import("origin.zig");
 const lookup = @import("lookup.zig");
 const diagnostic = @import("diagnostic.zig");
 const completer = @import("completer.zig");
@@ -52,15 +53,19 @@ const Request = error{ HelpRequested, VersionRequested };
 
 /// What parsing reads beside the arguments, and where it says why they were
 /// refused.
-pub const Options = struct {
-    /// The program's name in help and messages; the declaration's `name`
-    /// when null, and then "program".
-    name: ?[]const u8 = null,
-    /// Where options with `env` look when the command line does not give them.
-    environ: ?*const std.process.Environ.Map = null,
-    /// Filled when parsing fails.
-    diagnostic: ?*Diagnostic = null,
-};
+pub fn Options(comptime T: type) type {
+    return struct {
+        /// The program's name in help and messages; the declaration's `name`
+        /// when null, and then "program".
+        name: ?[]const u8 = null,
+        /// Where options with `env` look when the command line does not give them.
+        environ: ?*const std.process.Environ.Map = null,
+        /// Filled when parsing fails.
+        diagnostic: ?*Diagnostic = null,
+        /// Filled when the arguments parse: what gave each field its value.
+        origins: ?*origin.Origins(T) = null,
+    };
+}
 
 /// `--help` was given: the program shows this page and exits successfully.
 pub const Help = struct {
@@ -110,7 +115,7 @@ pub const Slice = struct {
 /// Parses the arguments `cursor.next()` gives into a `T`. Text values
 /// borrow from the arguments and from the environment; lists are allocated
 /// with `gpa` and released with `free`.
-pub fn parseFrom(comptime T: type, gpa: Allocator, cursor: anytype, options: Options) Error!Outcome(T) {
+pub fn parseFrom(comptime T: type, gpa: Allocator, cursor: anytype, options: Options(T)) Error!Outcome(T) {
     const s = model.declared(T);
     var st: State = .{
         .gpa = gpa,
@@ -119,7 +124,7 @@ pub fn parseFrom(comptime T: type, gpa: Allocator, cursor: anytype, options: Opt
         .program = options.name orelse s.name orelse "program",
     };
     var out: T = defaults(T);
-    var root: Frame(&.{T}, &.{}, void) = .{ .out = &out, .parent = {} };
+    var root: Frame(&.{T}, &.{}, void) = .{ .out = &out, .parent = {}, .origins = options.origins };
     root.run(&st, cursor) catch |err| switch (err) {
         error.HelpRequested => return .{ .help = .{ .page = st.page.?, .program = st.program } },
         error.VersionRequested => return .{ .version = .{ .program = st.program, .version = st.version } },
@@ -255,10 +260,13 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
 
         out: *C,
         parent: if (Parent == void) void else *Parent,
+        origins: ?*origin.Origins(C),
         /// Options the command line gave.
         seen: std.bit_set.Static(n_options) = .empty,
         /// Options the command line or the environment gave.
         given: std.bit_set.Static(n_options) = .empty,
+        /// Options the environment gave.
+        inherited: std.bit_set.Static(n_options) = .empty,
         /// List fields of `out` this frame allocated.
         owned: std.bit_set.Static(info.options.len + info.positionals.len) = .empty,
         lists: Lists = .{},
@@ -644,8 +652,10 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                     if (sub.external) unreachable else { // unreachable: the table holds no external variant
                         const P = sub.Arguments();
                         var payload: P = defaults(P);
-                        var child: Frame(chain ++ .{P}, names ++ .{sub.name}, Self) = .{ .out = &payload, .parent = self };
+                        var origins: origin.Origins(P) = .{};
+                        var child: Frame(chain ++ .{P}, names ++ .{sub.name}, Self) = .{ .out = &payload, .parent = self, .origins = if (self.origins == null) null else &origins };
                         try child.run(st, cursor);
+                        if (self.origins) |o| @field(o, c.field) = @unionInit(@typeInfo(@FieldType(origin.Origins(C), c.field)).optional.child, sub.tag, if (sub.Payload == void) {} else origins);
                         @field(self.out, c.field) = @unionInit(c.Union, sub.tag, if (sub.Payload == void) {} else payload);
                         self.chose = true;
                     }
@@ -661,6 +671,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             errdefer args.deinit(st.gpa);
             while (cursor.next()) |arg| try args.append(st.gpa, arg);
             const owned: []const []const u8 = if (args.items.len == 0) &.{} else try args.toOwnedSlice(st.gpa);
+            if (self.origins) |o| @field(o, c.field) = @unionInit(@typeInfo(@FieldType(origin.Origins(C), c.field)).optional.child, ext.tag, {});
             @field(self.out, c.field) = @unionInit(c.Union, ext.tag, .{ .name = name, .args = owned });
             self.chose = true;
         }
@@ -699,6 +710,22 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             }
             if (info.commands) |c| if (!c.optional and !self.chose)
                 return st.fail(error.MissingCommand, .{ .problem = .missing_command, .expected = comptime commandList(c) });
+            if (self.origins) |o| self.trace(o);
+        }
+
+        /// Says in `out` what gave each option and positional its value; the
+        /// subcommand, where one was given, is said already.
+        fn trace(self: *const Self, out: *origin.Origins(C)) void {
+            inline for (info.options) |o| {
+                @field(out, o.field) = if (self.seen.isSet(o.index)) .command_line else if (self.inherited.isSet(o.index)) .environment else if (self.given.isSet(o.index)) .implied else .default;
+            }
+            inline for (info.positionals) |p| {
+                const has = if (p.kind == .list) self.owned.isSet(slot(p)) else self.positional > p.index;
+                @field(out, p.field) = if (has) .command_line else .default;
+            }
+            if (info.commands) |c| if (!self.chose) {
+                @field(out, c.field) = null;
+            };
         }
 
         fn slot(comptime o: model.Opt) usize {
@@ -831,6 +858,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 },
             }
             self.given.set(o.index);
+            self.inherited.set(o.index);
         }
 
         fn commandList(comptime c: model.Subs) []const u8 {

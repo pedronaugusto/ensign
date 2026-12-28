@@ -151,3 +151,66 @@ test "render refuses two options of one conflict group" {
     try std.testing.expect(v.quiet and v.loud);
     try std.testing.expectError(error.Unrepresentable, ensign.render(T, arena.allocator(), v));
 }
+
+const Traced = struct {
+    jobs: u16 = 1,
+    color: enum { auto, never } = .auto,
+    ci: bool = false,
+    tags: []const []const u8 = &.{},
+    level: u8 = 0,
+    command: ?union(enum) {
+        run: struct {
+            file: []const u8 = "",
+            rest: []const []const u8 = &.{},
+            fast: bool = false,
+            pub const spec: ensign.Spec(@This()) = .{ .options = .{ .file = .{ .positional = true }, .rest = .{ .positional = true } } };
+        },
+        stop,
+        other: ensign.External,
+    } = null,
+
+    pub const spec: ensign.Spec(@This()) = .{
+        .options = .{ .jobs = .{ .env = "APP_JOBS" }, .tags = .{ .env = "APP_TAGS" }, .level = .{ .global = true, .env = "APP_LEVEL" } },
+        .implies = &.{.{ .option = .ci, .sets = .{ .color = .never } }},
+    };
+};
+
+test "origins say what gave each value" {
+    var environ = try support.environ(&.{ .{ "APP_JOBS", "3" }, .{ "APP_TAGS", "x" }, .{ "APP_LEVEL", "1" } });
+    defer environ.deinit();
+    var origins: ensign.Origins(Traced) = .{};
+    const v = try support.parsedWith(Traced, &.{ "--ci", "run", "--level=2", "a", "b" }, .{ .environ = &environ, .origins = &origins });
+    defer ensign.free(Traced, std.testing.allocator, &v);
+    try std.testing.expectEqual(ensign.Origin.environment, origins.jobs);
+    try std.testing.expectEqual(ensign.Origin.environment, origins.tags);
+    try std.testing.expectEqual(ensign.Origin.implied, origins.color);
+    try std.testing.expectEqual(ensign.Origin.command_line, origins.ci);
+    // A global option given below its command is still the root's.
+    try std.testing.expectEqual(ensign.Origin.command_line, origins.level);
+    const run = origins.command.?.run;
+    try std.testing.expectEqual(ensign.Origin.command_line, run.file);
+    try std.testing.expectEqual(ensign.Origin.command_line, run.rest);
+    try std.testing.expectEqual(ensign.Origin.default, run.fast);
+}
+
+test "a value given is the command line's even where it is the default, and origins are filled anew" {
+    var origins: ensign.Origins(Traced) = .{};
+    _ = try support.parsedWith(Traced, &.{ "--jobs=1", "stop" }, .{ .origins = &origins });
+    try std.testing.expectEqual(ensign.Origin.command_line, origins.jobs);
+    try std.testing.expect(origins.command.? == .stop);
+    _ = try support.parsedWith(Traced, &.{}, .{ .origins = &origins });
+    try std.testing.expectEqual(ensign.Origin.default, origins.jobs);
+    try std.testing.expect(origins.command == null);
+    _ = try support.parsedWith(Traced, &.{"thing"}, .{ .origins = &origins });
+    try std.testing.expect(origins.command.? == .other);
+}
+
+test "a variable a conflict silences gives nothing" {
+    var environ = try support.environ(&.{ .{ "APP_TOKEN", "t" }, .{ "APP_QUIET", "1" } });
+    defer environ.deinit();
+    var origins: ensign.Origins(T) = .{};
+    _ = try support.parsedWith(T, &.{"--loud"}, .{ .environ = &environ, .origins = &origins });
+    try std.testing.expectEqual(ensign.Origin.default, origins.quiet);
+    try std.testing.expectEqual(ensign.Origin.command_line, origins.loud);
+    try std.testing.expectEqual(ensign.Origin.environment, origins.token);
+}

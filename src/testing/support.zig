@@ -7,7 +7,7 @@ pub fn parsed(comptime T: type, args: []const []const u8) !T {
     return parsedWith(T, args, .{});
 }
 
-pub fn parsedWith(comptime T: type, args: []const []const u8, options: ensign.Options) !T {
+pub fn parsedWith(comptime T: type, args: []const []const u8, options: ensign.Options(T)) !T {
     return switch (try ensign.parse(T, std.testing.allocator, args, options)) {
         .parsed => |v| v,
         .help, .version, .complete => error.TestUnexpectedResult,
@@ -19,7 +19,7 @@ pub fn fails(comptime T: type, args: []const []const u8, err: ensign.Error, mess
     return failsWith(T, args, .{}, err, message);
 }
 
-pub fn failsWith(comptime T: type, args: []const []const u8, options: ensign.Options, err: ensign.Error, message: []const u8) !void {
+pub fn failsWith(comptime T: type, args: []const []const u8, options: ensign.Options(T), err: ensign.Error, message: []const u8) !void {
     var diagnostic: ensign.Diagnostic = .{};
     var with = options;
     with.diagnostic = &diagnostic;

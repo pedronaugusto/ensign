@@ -276,6 +276,18 @@ default. An empty variable counts as unset. Options in a `conflicts` group may
 not be given together on the command line, and a value from the environment is
 dropped when the command line gives another of its group.
 
+Where a value came from is said beside it, for a program that reads a
+configuration file between the environment and the defaults, or tells its user:
+
+```zig
+var origins: ensign.Origins(Cli) = .{};
+var cli = ensign.parseOrExitWith(Cli, init, .{ .origins = &origins });
+if (origins.color == .default) cli.color = config.color;
+```
+
+`origins` has the fields `Cli` has, each `.command_line`, `.environment`,
+`.implied` or `.default`, and the subcommand given holds its own.
+
 Three more relations are declared beside `conflicts`. `requires` says an option
 needs others: with `.requires = &.{.{ .option = .key, .needs = &.{.cert} }}`,
 `--key` without `--cert` is refused with `'--key' needs '--cert <CERT>'`; with
@@ -406,9 +418,11 @@ UTF-8 as `\xNN`.
 | `Command` | A subcommand's `help`, `name`, `aliases`, `hidden_aliases`, `hidden` and `section` |
 | `External` | The payload of a subcommand that takes any other name: the `name` given and its `args` |
 | `parseOrExit(T, init)` | Parses the process's arguments; answers help, the version and mistakes, and exits |
+| `parseOrExitWith(T, init, options)` | As `parseOrExit`, with `Options(T)` |
 | `parseArgs(T, arena, args, options)` | Parses a `std.process.Args`; decoded arguments and lists live in `arena` |
 | `parse(T, gpa, args, options)` | Parses a slice of arguments after the program's name; lists are allocated with `gpa` |
-| `Options` | The program's `name` for messages, the `environ` map, and the `diagnostic` to fill |
+| `Options(T)` | The program's `name` for messages, the `environ` map, and the `diagnostic` and the `origins` to fill |
+| `Origins(T)`, `Origin` | A struct shaped as `T` that says of each field what gave it: `command_line`, `environment`, `implied` or `default` |
 | `Outcome(T)` | `.parsed`, or `.help` and `.version`, which `write` themselves, or `.complete`, a completion script's request |
 | `Error` | `UnknownOption`, `UnknownCommand`, `UnexpectedArgument`, `MissingValue`, `UnexpectedValue`, `InvalidValue`, `MissingOption` (a required option, one a given option requires, or none of a required group), `MissingArgument`, `MissingCommand`, `Conflict`, `OutOfMemory` |
 | `Diagnostic` | What went wrong: `writeMessage` writes one line, `write` adds the usage and where help is |

@@ -24,7 +24,7 @@ pub const max_width = 100;
 /// own. Lists are allocated with `arena` too. When the environment holds
 /// `ENSIGN_COMPLETE`, a completion script is asking: the arguments are the
 /// words typed, and the outcome is `.complete`.
-pub fn parseArgs(comptime T: type, arena: Allocator, args: std.process.Args, options: parser.Options) ArgsError!parser.Outcome(T) {
+pub fn parseArgs(comptime T: type, arena: Allocator, args: std.process.Args, options: parser.Options(T)) ArgsError!parser.Outcome(T) {
     // Never deinitialized: on Windows and WASI the values borrow the
     // iterator's buffer, which lives in `arena`.
     var it = try args.iterateAllocator(arena);
@@ -74,13 +74,19 @@ pub fn programName(path: []const u8) []const u8 {
 /// `max_width` columns. Lists and decoded arguments live in the process's
 /// arena.
 pub fn parseOrExit(comptime T: type, init: std.process.Init) T {
+    return parseOrExitWith(T, init, .{});
+}
+
+/// As `parseOrExit`, with options: a `name` for messages, an `environ` in
+/// place of the process's, or `origins` to fill.
+pub fn parseOrExitWith(comptime T: type, init: std.process.Init, options: parser.Options(T)) T {
     var diagnostic: Diagnostic = .{};
-    const outcome = parseArgs(T, init.arena.allocator(), init.minimal.args, .{
-        .environ = init.environ_map,
-        .diagnostic = &diagnostic,
-    }) catch |err| switch (err) {
+    var with = options;
+    if (with.environ == null) with.environ = init.environ_map;
+    if (with.diagnostic == null) with.diagnostic = &diagnostic;
+    const outcome = parseArgs(T, init.arena.allocator(), init.minimal.args, with) catch |err| switch (err) {
         error.OutOfMemory => std.process.fatal("out of memory reading the command line", .{}),
-        else => exitWith(init, diagnostic),
+        else => exitWith(init, with.diagnostic.?.*),
     };
     switch (outcome) {
         .parsed => |v| return v,
