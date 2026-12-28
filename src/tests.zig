@@ -17,4 +17,5 @@ test {
     _ = @import("testing/dynamic_test.zig");
     _ = @import("testing/files_test.zig");
     _ = @import("testing/man_test.zig");
+    _ = @import("testing/markdown_test.zig");
 }

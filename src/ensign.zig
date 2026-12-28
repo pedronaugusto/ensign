@@ -11,6 +11,7 @@ const process = @import("process.zig");
 const rendering = @import("render.zig");
 const completer = @import("completer.zig");
 const man = @import("man.zig");
+const markdown = @import("markdown.zig");
 const files = @import("files.zig");
 const origin = @import("origin.zig");
 const mistakes = @import("mistake.zig");
@@ -63,6 +64,9 @@ pub const completionRequest = process.request;
 pub const ManOptions = man.ManOptions;
 pub const ManError = man.ManError;
 pub const writeManPage = man.writeManPage;
+pub const MarkdownOptions = markdown.MarkdownOptions;
+pub const MarkdownError = markdown.MarkdownError;
+pub const writeMarkdown = markdown.writeMarkdown;
 pub const commands = man.commands;
 
 /// Parses `args`, the arguments after the program's name, into a `T`.
@@ -91,4 +95,5 @@ test {
     _ = mistakes;
     _ = origin;
     _ = files;
+    _ = markdown;
 }

@@ -414,6 +414,12 @@ fn manual(out: *std.Io.Writer, path: []const []const u8) !void {
 ```
 <!-- END GENERATED -->
 
+`writeMarkdown` writes a command and every command below it as one CommonMark
+document, for a site or a repository: usage, description, sections, options with
+the notes help gives them, and examples. `level` is the first heading's, so the
+reference can stand inside a longer document, and a declaration's text reads as
+it is written, never as markup.
+
 Arguments are bytes. On Windows `std.process.Args` decodes the command line from
 WTF-16 to WTF-8, as std does everywhere, and an unpaired surrogate reaches a
 text value as its WTF-8 bytes. Messages write bytes that are not printable
@@ -445,6 +451,7 @@ UTF-8 as `\xNN`.
 | `Completion`, `Completer` | What a completer is given (`prefix`, `args`, `io`, `gpa`, `environ`) and offers with `add(value, description)`, or refuses with `fail(message)` |
 | `CompletionRequest`, `completionRequest(T, asked, words)` | A script's request and its `answer`; `parseArgs` makes it from `ENSIGN_COMPLETE` |
 | `writeManPage(T, writer, options)` | Writes the manual page of the command at `options.command`, with its `section`, `date`, `source` and `manual` |
+| `writeMarkdown(T, writer, options)` | Writes the reference of the command at `options.command` and, unless `below` is false, of those below it, from heading `level` |
 | `commands(T)` | Every command's path of subcommand names, the root first |
 | `render(T, arena, value)` | The arguments that parse back to `value`, to start a child process with |
 | `stdout(io, buffer)`, `stderr(io, buffer)` | Writers of the standard streams that append where the stream stands, so `>> log` and `> log 2>&1` keep what is there, in order |
@@ -456,7 +463,7 @@ UTF-8 as `\xNN`.
   with a suggestion.
 - No reading of configuration files; the environment is the one fallback, and
   `Origins` says where a program's own may stand in.
-- No files written: `writeManPage` and `writeCompletion` write text, and the
+- No files written: `writeManPage`, `writeMarkdown` and `writeCompletion` write text, and the
   program decides where it goes.
 
 ## Platforms

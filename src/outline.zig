@@ -51,6 +51,8 @@ pub const Command = struct {
     names: []const []const u8,
     /// It takes no arguments of its own: its page is only its help line.
     bare: bool = false,
+    /// It, or a command above it, is absent from help.
+    hidden: bool = false,
 };
 
 /// Every command of `T` but the external ones, the root first and each before
@@ -70,6 +72,7 @@ fn below(comptime command: Command) []const Command {
             .chain = command.chain ++ .{sub.Arguments()},
             .names = command.names ++ .{sub.name},
             .bare = sub.Payload == void,
+            .hidden = command.hidden or sub.meta.hidden,
         });
     }
     return out;

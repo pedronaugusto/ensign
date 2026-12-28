@@ -28,6 +28,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ensign.Spec(T).requires` takes `when`: the rule holds only while the options named there have those values, `--mode=remote` needs `--url`. Help shows what an option conflicts with.
 - `ensign.Origins`, `ensign.Origin` and `ensign.parseOrExitWith`: what gave each field its value, the command line, the environment, an option that implies it or its default, in a struct of the same fields.
 - `ensign.Spec(T).argument_files` and `ensign.ArgumentFiles`: `@path` is replaced by the lines of that file, one argument a line, within the bytes and the depth the declaration states. `ensign.Options(T).io` reads them.
+- `ensign.writeMarkdown`, `ensign.MarkdownOptions` and `ensign.MarkdownError`: a command and those below it as one CommonMark document, with the sections, options and notes help has.
 
 ### Changed
 
