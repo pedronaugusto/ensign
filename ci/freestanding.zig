@@ -16,7 +16,7 @@ const Args = struct {
 };
 
 var heap: [1 << 16]u8 = undefined;
-var out: [1 << 14]u8 = undefined;
+var out: [1 << 16]u8 = undefined;
 
 /// Parses one argument; returns the level, or -1 for a mistake.
 export fn ensignParse(arg: [*]const u8, arg_len: usize) i32 {
@@ -32,8 +32,8 @@ export fn ensignParse(arg: [*]const u8, arg_len: usize) i32 {
 /// Writes the help page and each completion script; returns the bytes of the last.
 export fn ensignWrite(width: usize) isize {
     var w: std.Io.Writer = .fixed(&out);
-    ensign.writeHelp(Args, &w, "free", width) catch return -1;
-    for ([_]ensign.Shell{ .bash, .zsh, .fish, .powershell }) |shell| {
+    ensign.writeHelp(Args, &w, .{ .name = "free", .style = .{ .width = width } }) catch return -1;
+    for ([_]ensign.Shell{ .bash, .zsh, .fish, .powershell, .elvish, .nushell }) |shell| {
         w = .fixed(&out);
         ensign.writeCompletion(Args, shell, &w, "free") catch return -1;
     }
