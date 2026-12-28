@@ -18,10 +18,13 @@ slice, help and completion scripts need no operating system; `process.zig` alone
 | `lookup.zig` | Names to numbers: a table built at compile time, a few names compared in turn, more by one hash and usually one comparison |
 | `parse.zig` | The command line read once against the model, one frame per command |
 | `diagnostic.zig` | What went wrong, in words, with the nearest known name |
+| `outline.zig` | What a person reads about a command: its sections, each row's term in marked pieces, its help and notes |
 | `help.zig`, `text.zig` | Usage lines and help pages (`Pages(chain, names)`, one comptime page per command), wrapped by Unicode line breaking, never inside an ASCII word |
-| `complete.zig`, `complete/tree.zig` | Scripts for bash, zsh, fish and PowerShell from one tree of nodes keyed `path:spelling` and `path:#n` |
+| `files.zig` | Arguments read from a file, within the declaration's bounds |
+| `mistake.zig` | A mistake the program finds, made into the parser's `Diagnostic` |
+| `complete.zig`, `complete/tree.zig` | Scripts for bash, zsh, fish, PowerShell, Elvish and Nushell from one tree of nodes keyed `path:spelling` and `path:#n` |
 | `completer.zig` | Completions the program answers itself (`ENSIGN_COMPLETE`) |
-| `man.zig` | roff with the man(7) macros |
+| `man.zig`, `markdown.zig` | The outline as roff with the man(7) macros, and as CommonMark |
 | `render.zig` | A value written back as the arguments that parse to it |
 | `process.zig` | `parseOrExit`, `parseArgs`, `terminalWidth` |
 
@@ -40,6 +43,37 @@ of any package reads itself the same way with an `ensign_value` literal, nothing
   error `parse` never returns do not compile. Zig errors carry no payload, so every message is known at compile time.
 - The value may borrow the argument, as text does; parsing without lists allocates nothing, and the suite holds it so.
 
+## One outline per command
+
+`outline.sections(chain)` is the one account of a command for a person: which rows there are, under which heading and in
+which order, how each term is spelled, and the notes after its help (`[default: 4]`, `[requires: --cert]`). Help, the
+manual page and the Markdown reference are three ways of writing it, so none can say what another does not.
+The completion scripts read the same model through their own tree, since they need what a reader is not shown: hidden
+spellings, and what each takes.
+
+- **Groups.** An option's and a command's `section` name the heading it stands under. `groups` gives the headings an order and a line
+  of text; once a command declares any, a `section` that is not among them does not compile, so a misspelt heading is
+  an error and not a second section. Commands and options never share a heading.
+- **Values.** `values` gives an enum's values their help. It stands on the option and not on the enum, so an enum from
+  another package can have it, and each name is checked against the enum. Values with help are listed one a line, and
+  every shell that shows a description shows it.
+- **Aliases** are shown beside the name, `hidden_aliases` nowhere: a name kept for old scripts is not advice.
+- **Colour** is a property of the output: `Style` holds the width and whether to colour, and `terminalStyle` reads both
+  from the file, `NO_COLOR` and `TERM`. The pieces of a term carry what they are, never a colour, so width is
+  measured on text without escapes.
+- **The help subcommand** is off until `help_command` names it, since it takes a name from the program's own commands. It walks the
+  names after it to a page and asks nothing else of them; the completion tree holds it as commands with nothing but
+  commands below.
+
+## What an option takes
+
+- **A value that may be left out.** `bare` holds, for an option, the value it takes when given alone. It is typed as
+  `implies` is, by `Partial(T)`, so the compiler reads it. Such an option takes a value only when attached
+  (`--color=never`, `-cnever`), as getopt's optional arguments do: a separate word is never guessed at.
+- **Several values.** `[N]T` takes N: the type says how many, and the value holds them without an allocation. A
+  `delimiter` puts them in one argument instead, which is also what lets a variable give them. A list
+  option does not take an open number of words an occurrence: where they end would depend on what follows.
+
 ## The parse
 
 One walk over the arguments, each option's code its own comptime branch. `Frame.finish` settles a command in this
@@ -48,6 +82,19 @@ an implied option implies in turn), `requires`, `required_groups` (exactly one g
 required options, positionals. Given means the command line or the environment; the command line wins over the
 environment, the environment over an implied value, and that over the default (an implied value is a conditional
 default). A missing need is `MissingOption` with the problem `required_by` or `missing_one`, so `Error` keeps its set.
+A `requires` with `when` applies only while the options named there hold those values, whatever gave them.
+
+- **Where a value came from.** `Options(T).origins` points at an `Origins(T)`, a struct of the same fields that holds an
+  `Origin` for each. It is beside the value and not in it, so the arguments' type stays plain and a program that does not ask pays one
+  null check a command. It is what lets a program put a configuration file between the environment and the defaults.
+- **The program's own mistakes.** Much can only be judged after parsing: a file that is not there, a number past the machine's
+  cores. `mistake` makes the parser's `Diagnostic` from the parsed value, which says which command was chosen, and
+  the field at fault; `exitWith` prints it as `parseOrExit` does. There is no check hook in the
+  declaration: it would run before the program can open anything, and be a second way.
+- **Arguments from a file.** `argument_files` turns `@path` into the lines of that file, one argument a line with no quoting,
+  only where the parser would read an option, a command or a positional: never as an option's value, after `--`, or among
+  arguments passed on as given. The declaration states the most bytes, over all the files of one command line, and the
+  deepest nesting; neither has a default. The cursor that reads files exists only for a declaration that asks.
 
 ## Completion
 
@@ -65,6 +112,12 @@ shape as `.help` and `.version`. Answering it takes the variable out of the envi
 a program the completer starts with that map does not take the request for its own. A completer that cannot answer calls
 `fail`; the message goes to standard error, which scripts discard and a person running the line by hand reads.
 
+Each script quotes by its own shell's rules, in one function of its file: names are held to letters, digits, `-`, `_`, `.`
+and `+` by the model, and help text may be anything. Control characters in help are written as spaces. An option that takes
+its value only attached is a flag to the walk, and its value is asked about as `path:--name=`; one that takes N values has
+`path:--name+`, the number. Elvish and Nushell have no matching syntax the scripts could share with another shell, so each
+has the walk in its own language.
+
 ## Manual pages
 
 `writeManPage(T, writer, options)` writes one command's page (NAME, SYNOPSIS, DESCRIPTION, commands, arguments and
@@ -74,6 +127,9 @@ files. Escaping: `\` as `\e`, `"` as `\(dq`, a leading `.` or `'` guarded by `\&
 hyphen) but bare in the section, date, source and manual of `.TH`, so mandoc reads the date. Running text is broken at
 its spaces into source lines of at most 80 bytes, a longer word whole. The check is mandoc: pages word for word and
 clean under `mandoc -T lint -W all`.
+
+`writeMarkdown(T, writer, options)` writes a command and those below it as one CommonMark document, a heading each. Text is
+escaped so that it reads as it is written, never as markup: a declaration's help is plain text everywhere else.
 
 ## Rules
 
