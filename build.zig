@@ -137,7 +137,7 @@ const rejected = [_]struct { name: []const u8, error_text: []const u8 }{
     .{ .name = "name_with_space", .error_text = "must start with a letter or digit and hold only letters, digits, '-', '_', '.' or '+'" },
     .{ .name = "flag_with_space", .error_text = "flag_with_space.T: flag 'show help' must start with a letter or digit and hold only letters, digits, '-', '_', '.' or '+'" },
     .{ .name = "flag_short_quote", .error_text = "flag_short_quote.T: the short name of --version is an ASCII letter, a digit or '?'" },
-    .{ .name = "unsupported_type", .error_text = "is no command-line value; use an integer, float, enum, bool, []const u8, an aegis integer, Duration or Bytes, a type declaring ensign_value, or a slice of one" },
+    .{ .name = "unsupported_type", .error_text = "is no command-line value; use an integer, float, enum, bool, []const u8, an aegis integer, Duration or Bytes, a type declaring ensign_value, or a slice or an array of one" },
     .{ .name = "nonexhaustive_enum", .error_text = "is a non-exhaustive enum, whose values have no names to read; make it exhaustive, or use an aegis integer, Duration or Bytes" },
     .{ .name = "later_aegis_contract", .error_text = "is an aegis scalar of contract 2; this ensign reads contract 1" },
     .{ .name = "untyped_spec", .error_text = "must be declared `pub const spec: ensign.Spec(@This())`" },

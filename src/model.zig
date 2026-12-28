@@ -355,7 +355,7 @@ fn checkValue(comptime where: []const u8, comptime V: type) void {
         .boolean, .none => if (@typeInfo(V) == .@"enum")
             @compileError("ensign: " ++ where ++ ": " ++ @typeName(V) ++ " is a non-exhaustive enum, whose values have no names to read; make it exhaustive, or use an aegis integer, Duration or Bytes")
         else
-            @compileError("ensign: " ++ where ++ ": " ++ @typeName(V) ++ " is no command-line value; use an integer, float, enum, bool, []const u8, an aegis integer, Duration or Bytes, a type declaring ensign_value, or a slice of one"),
+            @compileError("ensign: " ++ where ++ ": " ++ @typeName(V) ++ " is no command-line value; use an integer, float, enum, bool, []const u8, an aegis integer, Duration or Bytes, a type declaring ensign_value, or a slice or an array of one"),
     }
 }
 
@@ -391,13 +391,27 @@ fn checkSections(comptime i: Info) void {
         for (groups[0..n]) |seen| if (std.mem.eql(u8, seen.heading, group.heading)) @compileError("ensign: " ++ where ++ ": the group " ++ group.heading ++ " is declared twice");
     }
     for (i.options ++ i.positionals) |o| if (o.meta.section) |section| checkSection(i, o.field, section);
-    if (i.helpCommand()) |h| if (h.meta.section) |section| checkSection(i, h.name, section);
+    if (i.helpCommand()) |h| {
+        if (h.meta.section) |section| checkSection(i, h.name, section);
+        checkApart(i, h.name, h.meta.section orelse "Commands");
+    }
     if (i.commands) |c| for (c.list) |sub| {
         if (sub.meta.section) |section| checkSection(i, sub.tag, section);
-        for (i.options) |o| {
-            if (std.mem.eql(u8, o.meta.section orelse "Options", sub.meta.section orelse "Commands")) @compileError("ensign: " ++ where ++ ": --" ++ o.long ++ " and the subcommand " ++ sub.name ++ " stand under one heading; give one of them another section");
-        }
+        checkApart(i, sub.name, sub.meta.section orelse "Commands");
     };
+}
+
+/// That `heading`, which the subcommand `name` stands under, holds no option:
+/// the program's own, those of the commands above, the built-in flags and
+/// `@<FILE>` among them.
+fn checkApart(comptime i: Info, comptime name: []const u8, comptime heading: []const u8) void {
+    var held: []const [2][]const u8 = &.{.{ "Global options", "a global option" }};
+    for (i.options) |o| held = held ++ .{[2][]const u8{ o.meta.section orelse "Options", "--" ++ o.long }};
+    for (builtins(i)) |f| held = held ++ .{[2][]const u8{ "Options", "--" ++ f.long }};
+    if (i.specOf().argument_files != null) held = held ++ .{[2][]const u8{ "Options", "@<FILE>" }};
+    for (held) |h| {
+        if (std.mem.eql(u8, h[0], heading)) @compileError("ensign: " ++ @typeName(i.T) ++ ": " ++ h[1] ++ " and the subcommand " ++ name ++ " stand under one heading; give one of them another section");
+    }
 }
 
 fn checkSection(comptime i: Info, comptime name: []const u8, comptime section: []const u8) void {
