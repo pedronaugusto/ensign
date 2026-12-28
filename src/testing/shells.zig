@@ -230,46 +230,59 @@ fn writeDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const
                 try w.writeAll("'\n");
             };
         },
-        .elvish => {
-            // A script has no `edit:`, so the driver gives the completer one, with the parts it uses.
-            try w.print(
-                \\use str
-                \\var edit: = (ns [
-                \\    &completion:=(ns [&arg-completer=[&]])
-                \\    &complex-candidate~={{|stem &code-suffix='' &display=''| put [&stem=$stem &code-suffix=$code-suffix] }}
-                \\    &complete-filename~={{|@a| put $a[-1]*[nomatch-ok] | each {{|f| put [&stem=$f &code-suffix=' '] }} }}
-                \\    &complete-sudo~={{|@a| nop }}
-                \\])
-                \\eval &ns=(ns [&edit:=$edit:]) (slurp < script)
-                \\var completer = $edit:completion:arg-completer['{s}']
-                \\fn t {{|@words|
-                \\    var cur = $words[-1]
-                \\    var out = [($completer $@words | each {{|c| if (eq (kind-of $c) map) {{ put $c[stem] }} else {{ put $c }} }})]
-                \\    echo (str:join ' ' [(each {{|s| if (str:has-prefix $s $cur) {{ put $s }} }} $out | order)])
-                \\}}
-                \\
-            , .{name});
-            for (cases) |case| if (runs(case, shell)) {
-                try w.writeByte('t');
-                try pieces(w, case.line);
-                try w.writeByte('\n');
-            };
-        },
-        .nushell => {
-            try w.writeAll(
-                \\source ./script
-                \\def t [words: list<string>] {
-                \\    let out = (do $env.config.completions.external.completer $words)
-                \\    print (if ($out | is-empty) { '' } else { $out | get value | sort | str join ' ' })
-                \\}
-                \\
-            );
-            for (cases) |case| if (runs(case, shell)) {
-                try w.writeAll("t [");
-                try pieces(w, case.line);
-                try w.writeAll(" ]\n");
-            };
-        },
+        .elvish, .nushell => try writeWordsDriver(w, shell, name, cases),
+    }
+}
+
+/// The driver of a shell that hands a completer the words themselves.
+fn writeWordsDriver(w: *std.Io.Writer, shell: Shell, name: []const u8, cases: []const Case) !void {
+    if (shell == .elvish) {
+        // A script has no `edit:`, so the driver gives the completer one, with the parts it uses.
+        try w.print(
+            \\use str
+            \\var edit: = (ns [
+            \\    &completion:=(ns [&arg-completer=[&]])
+            \\    &complex-candidate~={{|stem &code-suffix='' &display=''| put [&stem=$stem &code-suffix=$code-suffix] }}
+            \\    &complete-filename~={{|@a| put $a[-1]*[nomatch-ok] | each {{|f| put [&stem=$f &code-suffix=' '] }} }}
+            \\    &complete-sudo~={{|@a| nop }}
+            \\])
+            \\eval &ns=(ns [&edit:=$edit:]) (slurp < script)
+            \\var completer = $edit:completion:arg-completer['{s}']
+            \\fn t {{|@words|
+            \\    var cur = $words[-1]
+            \\    var out = [($completer $@words | each {{|c| if (eq (kind-of $c) map) {{ put $c[stem] }} else {{ put $c }} }})]
+            \\    echo (str:join ' ' [(each {{|s| if (str:has-prefix $s $cur) {{ put $s }} }} $out | order)])
+            \\}}
+            \\
+        , .{name});
+        for (cases) |case| if (runs(case, shell)) {
+            try w.writeByte('t');
+            try pieces(w, case.line);
+            try w.writeByte('\n');
+        };
+    } else {
+        // Nushell gives a completer a record, and gave it the words alone before 0.116. The completer there was
+        // before is written for those, and is asked about every other program.
+        try w.writeAll(
+            \\$env.config.completions.external.completer = {|spans| [{value: $spans.0}] }
+            \\source ./script
+            \\def ask [place: any] {
+            \\    let out = (do $env.config.completions.external.completer $place)
+            \\    if ($out | is-empty) { '' } else { $out | get value | sort | str join ' ' }
+            \\}
+            \\def t [words: list<string>] {
+            \\    let out = (ask {command: $words})
+            \\    if (ask $words) != $out { print --stderr $"given the words alone: (ask $words)" }
+            \\    print $out
+            \\}
+            \\if (ask {command: ['other' '']}) != 'other' { print --stderr 'the completer there was is not asked' }
+            \\
+        );
+        for (cases) |case| if (runs(case, shell)) {
+            try w.writeAll("t [");
+            try pieces(w, case.line);
+            try w.writeAll(" ]\n");
+        };
     }
 }
 

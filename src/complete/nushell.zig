@@ -224,14 +224,16 @@ const functions =
     \\    if (not $walk.done) and ($cur | str starts-with '-') {
     \\        return {key: '', found: $"options:($at)", prefix: '', cur: $cur}
     \\    }
-    \\    if (not $walk.done) and (ensign-<id>-offers $"commands:($at)") != [] {
+    \\    if (not $walk.done) and (ensign-<id>-offers $"commands:($at)" | is-not-empty) {
     \\        return {key: '', found: $"commands:($at)", prefix: '', cur: $cur}
     \\    }
     \\    let key = $"($at):#($walk.n)"
     \\    {key: $key, found: (if (ensign-<id>-kind $key) != '' { $key } else { $"($at):#*" }), prefix: '', cur: $cur}
     \\}
     \\let ensign_<id>_previous = $env.config?.completions?.external?.completer?
-    \\$env.config.completions.external.completer = {|spans|
+    \\$env.config.completions.external.completer = {|place|
+    \\    # Nushell gives a completer a record, and gave it the words alone before 0.116.
+    \\    let spans = if ($place | describe | str starts-with 'list') { $place } else { $place.command }
     \\    let program = ($spans | first | path basename | str replace --regex '\.exe$' '')
     \\
 ;
@@ -239,7 +241,8 @@ const functions =
 /// The completer's body, after what it asks of the program's name.
 const last =
     \\        if ($ensign_<id>_previous | describe) == 'nothing' { return null }
-    \\        return (do $ensign_<id>_previous $spans)
+    \\        # One written for the words alone fails on the record.
+    \\        return (try { do $ensign_<id>_previous $place } catch { do $ensign_<id>_previous $spans })
     \\    }
     \\    let words = ($spans | each {|word| ensign-<id>-plain $word })
     \\    let target = (ensign-<id>-target (ensign-<id>-walk ($words | skip 1 | drop 1)) ($words | last))
