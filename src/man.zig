@@ -3,9 +3,8 @@
 //! holds what help holds, laid out as a manual's sections.
 const std = @import("std");
 const model = @import("model.zig");
-const spec = @import("spec.zig");
+const outline = @import("outline.zig");
 const text = @import("text.zig");
-const help = @import("help.zig");
 const Writer = std.Io.Writer;
 
 /// What a page's header and footer say, and which command it is of.
@@ -123,17 +122,14 @@ fn Page(comptime chain: []const type, comptime names: []const []const u8) type {
                 try w.writeAll(".SH DESCRIPTION\n");
                 try body(w, s.description);
             }
-            const rows = comptime pageRows();
-            inline for (comptime headings(rows)) |heading| {
+            for (comptime outline.sections(chain)) |section| {
                 try w.writeAll(".SH ");
-                try sectionName(w, heading);
-                inline for (rows) |row| {
-                    if (comptime std.mem.eql(u8, row.heading, heading)) {
-                        try w.writeAll(".TP\n");
-                        try w.writeAll(row.term);
-                        try w.writeByte('\n');
-                        if (row.description.len != 0) try body(w, row.description);
-                    }
+                try sectionName(w, section.heading);
+                for (section.rows) |row| {
+                    try w.writeAll(".TP\n");
+                    for (row.term) |span| try term(w, span);
+                    try w.writeByte('\n');
+                    if (row.description.len != 0) try body(w, row.description);
                 }
             }
             const variables = comptime environment();
@@ -196,68 +192,8 @@ fn Page(comptime chain: []const type, comptime names: []const []const u8) type {
         fn synopsis() []const []const u8 {
             @setEvalBranchQuota(text.branch_quota);
             var out: []const []const u8 = &.{};
-            for (help.usageWords(info)) |word| out = out ++ .{word};
+            for (outline.usageWords(info)) |word| out = out ++ .{word};
             return out;
-        }
-
-        const Row = struct { heading: []const u8, term: []const u8, description: []const u8 };
-
-        /// Commands, arguments, options by section and the global options
-        /// of the commands above, each with its term already in roff.
-        fn pageRows() []const Row {
-            @setEvalBranchQuota(text.branch_quota);
-            var rows: []const Row = &.{};
-            if (info.commands) |c| for (c.list) |sub| {
-                if (sub.meta.hidden) continue;
-                var term: []const u8 = "\\fB" ++ roff(sub.name) ++ "\\fR";
-                for (sub.aliases) |alias| term = term ++ ", \\fB" ++ roff(alias) ++ "\\fR";
-                rows = rows ++ .{Row{ .heading = "Commands", .term = term, .description = help.commandLine(sub) }};
-            };
-            for (info.positionals) |p| {
-                if (p.meta.hidden) continue;
-                rows = rows ++ .{Row{ .heading = "Arguments", .term = "\\fI" ++ roff(help.positional(p)) ++ "\\fR", .description = help.describe(info, p) }};
-            }
-            for (info.options) |o| {
-                if (o.meta.hidden) continue;
-                rows = rows ++ .{Row{ .heading = o.meta.section orelse "Options", .term = optionTerm(o), .description = help.describe(info, o) }};
-            }
-            if (s.help) |f| rows = rows ++ .{Row{ .heading = "Options", .term = flagTerm(f), .description = "Print help" }};
-            if (info.version()) |f| rows = rows ++ .{Row{ .heading = "Options", .term = flagTerm(f), .description = "Print the version" }};
-            for (chain[0 .. chain.len - 1]) |Above| {
-                const above = model.info(Above);
-                for (above.globals()) |g| {
-                    if (g.meta.hidden) continue;
-                    rows = rows ++ .{Row{ .heading = "Global options", .term = optionTerm(g), .description = help.describe(above, g) }};
-                }
-            }
-            return rows;
-        }
-
-        fn headings(comptime rows: []const Row) []const []const u8 {
-            var out: []const []const u8 = &.{};
-            for (rows) |row| {
-                const seen = for (out) |h| {
-                    if (std.mem.eql(u8, h, row.heading)) break true;
-                } else false;
-                if (!seen) out = out ++ .{row.heading};
-            }
-            return out;
-        }
-
-        fn optionTerm(comptime o: model.Opt) []const u8 {
-            var term: []const u8 = if (o.short) |c| "\\fB\\-" ++ roff(&.{c}) ++ "\\fR, " else "";
-            term = term ++ "\\fB\\-\\-" ++ (if (o.shows_negation) "[no\\-]" else "") ++ roff(o.long) ++ "\\fR";
-            for (o.aliases) |alias| term = term ++ ", \\fB\\-\\-" ++ roff(alias) ++ "\\fR";
-            return term ++ switch (o.kind) {
-                .flag => "",
-                .count => "...",
-                .single => " \\fI<" ++ roff(o.value_name) ++ ">\\fR",
-                .list => " \\fI<" ++ roff(o.value_name) ++ ">\\fR...",
-            };
-        }
-
-        fn flagTerm(comptime f: spec.Flag) []const u8 {
-            return (if (f.short) |c| "\\fB\\-" ++ roff(&.{c}) ++ "\\fR, " else "") ++ "\\fB\\-\\-" ++ roff(f.long) ++ "\\fR";
         }
 
         const Variable = struct { name: []const u8, option: []const u8 };
@@ -290,18 +226,16 @@ fn Page(comptime chain: []const type, comptime names: []const []const u8) type {
     };
 }
 
-/// `bytes` escaped for roff at compile time.
-fn roff(comptime bytes: []const u8) []const u8 {
-    comptime {
-        var out: []const u8 = "";
-        for (bytes) |c| out = out ++ switch (c) {
-            '\\' => "\\e",
-            '-' => "\\-",
-            text.glue[0] => "\\ ",
-            else => &[_]u8{c},
-        };
-        return out;
-    }
+/// A piece of a row's term: names bold, values italic.
+fn term(w: *Writer, span: outline.Span) Writer.Error!void {
+    const font: []const u8 = switch (span.mark) {
+        .name => "\\fB",
+        .value => "\\fI",
+        .plain => return escaped(w, span.bytes),
+    };
+    try w.writeAll(font);
+    try escaped(w, span.bytes);
+    try w.writeAll("\\fR");
 }
 
 /// Writes text inside a line, a macro's arguments included: `\` as `\e`, `"`

@@ -25,6 +25,7 @@ pub const Opt = struct {
     index: usize,
     /// The primary long name without dashes; empty for a positional.
     long: []const u8,
+    /// Every other long name, the hidden ones last.
     aliases: []const []const u8,
     short: ?u8,
     kind: Kind,
@@ -59,6 +60,7 @@ pub const Opt = struct {
 pub const Sub = struct {
     tag: [:0]const u8,
     name: []const u8,
+    /// Every other name, the hidden ones last.
     aliases: []const []const u8,
     meta: spec.Command,
     /// The variant's payload: a struct, or void for a command with no arguments.
@@ -161,17 +163,18 @@ fn subsOf(comptime T: type, comptime field: [:0]const u8, comptime F: type, comp
     for (u.field_names, u.field_types) |tag, P| {
         if (P != void and @typeInfo(P) != .@"struct") @compileError("ensign: subcommand " ++ tag ++ " of " ++ @typeName(T) ++ " holds a " ++ @typeName(P) ++ "; a subcommand holds a struct or nothing");
         const meta = @field(s.commands, tag);
+        const aliases = meta.aliases ++ meta.hidden_aliases;
         const external = P == spec.External;
         if (external) {
             externals += 1;
             if (externals > 1) @compileError("ensign: " ++ @typeName(T) ++ "." ++ field ++ " has two external subcommands; a command has at most one");
-            if (meta.aliases.len != 0) @compileError("ensign: " ++ @typeName(T) ++ "." ++ tag ++ ": an external subcommand takes any name, so it has no aliases");
+            if (aliases.len != 0) @compileError("ensign: " ++ @typeName(T) ++ "." ++ tag ++ ": an external subcommand takes any name, so it has no aliases");
         }
         // An external subcommand's name is how help shows it, such as `<step>`.
         const name = meta.name orelse if (external) "<" ++ text.dashed(tag) ++ ">" else text.dashed(tag);
         if (!external) checkName(T, name, "subcommand");
-        for (meta.aliases) |alias| checkName(T, alias, "subcommand alias");
-        list = list ++ .{Sub{ .tag = tag, .name = name, .aliases = meta.aliases, .meta = meta, .Payload = P, .external = external }};
+        for (aliases) |alias| checkName(T, alias, "subcommand alias");
+        list = list ++ .{Sub{ .tag = tag, .name = name, .aliases = aliases, .meta = meta, .Payload = P, .external = external }};
     }
     if (list.len == 0) @compileError("ensign: " ++ @typeName(T) ++ "." ++ field ++ " has no subcommands");
     return .{ .field = field, .Union = U, .optional = optional, .list = list };
@@ -180,6 +183,7 @@ fn subsOf(comptime T: type, comptime field: [:0]const u8, comptime F: type, comp
 fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, comptime attrs: anytype, comptime meta: spec.Option, comptime index: usize) Opt {
     const where = @typeName(T) ++ "." ++ name;
     const has_default = attrs.default_value_ptr != null;
+    const aliases = meta.aliases ++ meta.hidden_aliases;
     const Child = spec.Unwrapped(F);
     const optional = Child != F;
     if (optional and @typeInfo(Child) == .optional) @compileError("ensign: " ++ where ++ ": nested optionals mean nothing on a command line");
@@ -206,13 +210,13 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
     }
     if (meta.positional) {
         if (kind == .flag or kind == .count) @compileError("ensign: " ++ where ++ ": a positional takes a value; a flag or count cannot be one");
-        if (meta.short != null or meta.long != null or meta.aliases.len != 0) @compileError("ensign: " ++ where ++ ": a positional has no option names");
+        if (meta.short != null or meta.long != null or aliases.len != 0) @compileError("ensign: " ++ where ++ ": a positional has no option names");
         if (meta.global or meta.env != null) @compileError("ensign: " ++ where ++ ": a positional cannot be global or read the environment");
     }
     const long = if (meta.positional) "" else meta.long orelse text.dashed(name);
     if (!meta.positional) {
         checkName(T, long, "option");
-        for (meta.aliases) |alias| checkName(T, alias, "option alias");
+        for (aliases) |alias| checkName(T, alias, "option alias");
         if (meta.short) |c| {
             if (!std.ascii.isAlphanumeric(c)) @compileError("ensign: " ++ where ++ ": a short option is an ASCII letter or digit");
         }
@@ -221,7 +225,7 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
         .field = name,
         .index = index,
         .long = long,
-        .aliases = meta.aliases,
+        .aliases = aliases,
         .short = meta.short,
         .kind = kind,
         .Field = F,

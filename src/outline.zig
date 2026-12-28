@@ -1,0 +1,297 @@
+//! What a person reads about a command: its sections in order, each with its
+//! rows, and each row with its term, its help and what else there is to know.
+//! Help, the manual page and the Markdown reference all write this outline,
+//! each in its own marks, so they say the same.
+const std = @import("std");
+const model = @import("model.zig");
+const spec = @import("spec.zig");
+const text = @import("text.zig");
+const kinds = @import("kinds.zig");
+const value = @import("value.zig");
+
+/// What a piece of a row's term is.
+pub const Mark = enum {
+    /// Typed as it stands: `--jobs`, `build`.
+    name,
+    /// What the reader fills in: `<JOBS>`.
+    value,
+    /// What joins them: `, `, `...`.
+    plain,
+};
+
+pub const Span = struct { mark: Mark, bytes: []const u8 };
+
+/// Where a row belongs: sections of commands come first, then arguments and
+/// options, then the options of the commands above.
+pub const Kind = enum { command, argument, option, global };
+
+/// A command, an argument or an option, as a reader finds it.
+pub const Row = struct {
+    kind: Kind,
+    heading: []const u8,
+    /// The term begins with a short option.
+    short: bool = false,
+    term: []const Span,
+    /// The help and the notes after it. A newline in it breaks the line, and
+    /// `text.glue` stands for a space no line breaks at.
+    description: []const u8,
+};
+
+pub const Section = struct {
+    heading: []const u8,
+    rows: []const Row,
+};
+
+/// The sections of the command `chain` ends at, a list of command types from
+/// the root down.
+pub fn sections(comptime chain: []const type) []const Section {
+    @setEvalBranchQuota(text.branch_quota);
+    const all = rows(chain);
+    var out: []const Section = &.{};
+    for (headings(all)) |heading| {
+        var held: []const Row = &.{};
+        for (all) |row| {
+            if (std.mem.eql(u8, row.heading, heading)) held = held ++ .{row};
+        }
+        out = out ++ .{Section{ .heading = heading, .rows = held }};
+    }
+    return out;
+}
+
+/// The headings of `all`, in the order they first appear.
+fn headings(comptime all: []const Row) []const []const u8 {
+    var out: []const []const u8 = &.{};
+    for (all) |row| {
+        if (!holds(out, row.heading)) out = out ++ .{row.heading};
+    }
+    return out;
+}
+
+fn holds(comptime list: []const []const u8, comptime name: []const u8) bool {
+    for (list) |item| if (std.mem.eql(u8, item, name)) return true;
+    return false;
+}
+
+/// Every row of a command, in order: commands, arguments, options with the
+/// built-in flags last, then the global options of the commands above.
+fn rows(comptime chain: []const type) []const Row {
+    const info = model.info(chain[chain.len - 1]);
+    var out: []const Row = &.{};
+    if (info.commands) |c| for (c.list) |sub| {
+        if (sub.meta.hidden) continue;
+        out = out ++ .{Row{ .kind = .command, .heading = "Commands", .term = names(.{sub.name} ++ sub.meta.aliases), .description = commandLine(sub) }};
+    };
+    for (info.positionals) |p| {
+        if (p.meta.hidden) continue;
+        out = out ++ .{Row{ .kind = .argument, .heading = "Arguments", .term = &.{.{ .mark = .value, .bytes = positional(p) }}, .description = describe(info, p) }};
+    }
+    for (info.options) |o| {
+        if (o.meta.hidden) continue;
+        out = out ++ .{optionRow(info, o, .option, o.meta.section orelse "Options")};
+    }
+    const s = info.specOf();
+    if (s.help) |f| out = out ++ .{flagRow(f, "Print help")};
+    if (info.version()) |f| out = out ++ .{flagRow(f, "Print the version")};
+    for (chain[0 .. chain.len - 1]) |Above| {
+        const above = model.info(Above);
+        for (above.globals()) |g| {
+            if (g.meta.hidden) continue;
+            out = out ++ .{optionRow(above, g, .global, "Global options")};
+        }
+    }
+    return out;
+}
+
+/// `a, b, c`, each a name.
+fn names(comptime list: []const []const u8) []const Span {
+    var out: []const Span = &.{};
+    for (list, 0..) |name, n| {
+        if (n != 0) out = out ++ .{Span{ .mark = .plain, .bytes = ", " }};
+        out = out ++ .{Span{ .mark = .name, .bytes = name }};
+    }
+    return out;
+}
+
+fn optionRow(comptime i: model.Info, comptime o: model.Opt, comptime kind: Kind, comptime heading: []const u8) Row {
+    var spelled: []const []const u8 = if (o.short) |c| &.{"-" ++ .{c}} else &.{};
+    spelled = spelled ++ .{(if (o.shows_negation) "--[no-]" else "--") ++ o.long};
+    for (o.meta.aliases) |alias| spelled = spelled ++ .{"--" ++ alias};
+    return .{ .kind = kind, .heading = heading, .short = o.short != null, .term = names(spelled) ++ valueSpans(o), .description = describe(i, o) };
+}
+
+fn flagRow(comptime f: spec.Flag, comptime help: []const u8) Row {
+    const spelled: []const []const u8 = if (f.short) |c| &.{ "-" ++ .{c}, "--" ++ f.long } else &.{"--" ++ f.long};
+    return .{ .kind = .option, .heading = "Options", .short = f.short != null, .term = names(spelled), .description = help };
+}
+
+/// What follows an option's names in its row.
+fn valueSpans(comptime o: model.Opt) []const Span {
+    const single: []const Span = &.{ .{ .mark = .plain, .bytes = " " }, .{ .mark = .value, .bytes = "<" ++ o.value_name ++ ">" } };
+    return switch (o.kind) {
+        .flag => &.{},
+        .count => &.{.{ .mark = .plain, .bytes = "..." }},
+        .single => single,
+        .list => single ++ .{Span{ .mark = .plain, .bytes = "..." }},
+    };
+}
+
+/// `--name <VALUE>`, or `--name` for a flag or count: an option in a message.
+pub fn spelledWithValue(comptime o: model.Opt) []const u8 {
+    return "--" ++ o.long ++ if (o.takesValue()) " <" ++ o.value_name ++ ">" else "";
+}
+
+/// A subcommand's line in its parent's list.
+pub fn commandLine(comptime sub: model.Sub) []const u8 {
+    if (sub.meta.help.len != 0) return sub.meta.help;
+    if (sub.Payload == void or sub.external) return "";
+    const about = model.info(sub.Payload).specOf().about;
+    return about[0 .. std.mem.findScalar(u8, about, '\n') orelse about.len];
+}
+
+/// `<NAME>`, `[NAME]`, `<NAME>...` or `[NAME]...`.
+pub fn positional(comptime p: model.Opt) []const u8 {
+    const name = if (p.required) "<" ++ p.value_name ++ ">" else "[" ++ p.value_name ++ "]";
+    return if (p.kind == .list) name ++ "..." else name;
+}
+
+/// An option's help with what else a reader needs: its default, its
+/// variable, its possible values, and the options it requires and implies.
+fn describe(comptime i: model.Info, comptime o: model.Opt) []const u8 {
+    var out: []const u8 = o.meta.help;
+    if (defaultText(o)) |d| out = noted(out, "default:", d);
+    if (o.meta.env) |name| out = noted(out, "env:", name);
+    if (kinds.of(o.Value) == .enumeration and o.kind != .count) {
+        var values: []const u8 = "";
+        for (value.names(o.Value), 0..) |name, n| values = values ++ (if (n == 0) "" else ", ") ++ name;
+        out = noted(out, "possible" ++ text.glue ++ "values:", values);
+    }
+    for (i.specOf().requires) |r| {
+        if (!std.mem.eql(u8, @tagName(r.option), o.field)) continue;
+        var needs: []const u8 = "";
+        for (r.needs) |f| needs = listed(needs, "--" ++ optionOf(i, @tagName(f)).long);
+        out = noted(out, "requires:", needs);
+    }
+    for (i.specOf().implies) |rule| {
+        if (!std.mem.eql(u8, @tagName(rule.option), o.field)) continue;
+        var sets: []const u8 = "";
+        for (@typeInfo(@TypeOf(rule.sets)).@"struct".field_names) |name| {
+            const v = @field(rule.sets, name) orelse continue;
+            sets = listed(sets, assigned(optionOf(i, name), v));
+        }
+        out = noted(out, "implies:", sets);
+    }
+    return out;
+}
+
+/// `help [label words]`.
+fn noted(comptime help: []const u8, comptime label: []const u8, comptime words: []const u8) []const u8 {
+    return help ++ (if (help.len == 0) "" else " ") ++ "[" ++ label ++ text.glue ++ words ++ "]";
+}
+
+/// `list, item`, never broken between them.
+fn listed(comptime list: []const u8, comptime item: []const u8) []const u8 {
+    return list ++ (if (list.len == 0) "" else "," ++ text.glue) ++ item;
+}
+
+fn optionOf(comptime i: model.Info, comptime field: []const u8) model.Opt {
+    for (i.options) |o| {
+        if (std.mem.eql(u8, o.field, field)) return o;
+    }
+    unreachable; // unreachable: model.validate checked that relations name options
+}
+
+/// An option at a value, as the command line spells it: `--name`,
+/// `--no-name`, `--name=value`.
+fn assigned(comptime o: model.Opt, comptime v: o.Field) []const u8 {
+    return switch (o.kind) {
+        .flag => blk: {
+            const set: bool = if (o.optional) v.? else v;
+            break :blk if (set) "--" ++ o.long else if (o.meta.negatable) "--no-" ++ o.long else "--" ++ o.long ++ "=false";
+        },
+        .count => std.fmt.comptimePrint("--{s}={d}", .{ o.long, v }),
+        .single => "--" ++ o.long ++ "=" ++ one(o.Value, if (o.optional) v.? else v),
+        .list => unreachable, // unreachable: model.validate refuses an implied list
+    };
+}
+
+/// A default worth showing: not false, zero, null or empty.
+fn defaultText(comptime o: model.Opt) ?[]const u8 {
+    if (o.required) return null;
+    const d = o.default() orelse return null;
+    return switch (o.kind) {
+        .flag, .count => null,
+        .single => blk: {
+            const v = (if (o.optional) d else @as(?o.Value, d)) orelse break :blk null;
+            const shown = one(o.Value, v);
+            break :blk if (shown.len == 0) null else shown;
+        },
+        .list => blk: {
+            if (d.len == 0) break :blk null;
+            var out: []const u8 = "";
+            for (d, 0..) |v, n| out = out ++ (if (n == 0) "" else ", ") ++ one(o.Value, v);
+            break :blk out;
+        },
+    };
+}
+
+fn one(comptime V: type, comptime v: V) []const u8 {
+    return switch (kinds.of(V)) {
+        .integer, .float => std.fmt.comptimePrint("{d}", .{v}),
+        .enumeration => value.names(V)[value.enumIndex(V, v)],
+        .text => v,
+        .checked => std.fmt.comptimePrint("{d}", .{v.raw()}),
+        .duration, .size, .custom => std.fmt.comptimePrint("{f}", .{v}),
+        .boolean, .none => @compileError("ensign: no default text for " ++ @typeName(V)),
+    };
+}
+
+/// The words after the command's name on its usage line.
+pub fn usageWords(comptime i: model.Info) []const []const u8 {
+    @setEvalBranchQuota(text.branch_quota);
+    var words: []const []const u8 = &.{};
+    var optional = model.builtins(i).len != 0;
+    for (i.options) |o| {
+        if (o.meta.hidden) continue;
+        if (o.required) {
+            words = words ++ .{"--" ++ o.long ++ text.glue ++ "<" ++ o.value_name ++ ">" ++ (if (o.kind == .list) "..." else "")};
+        } else optional = true;
+    }
+    if (optional) words = .{"[options]"} ++ words;
+    for (i.specOf().required_groups) |group| {
+        var word: []const u8 = "<";
+        for (group, 0..) |f, n| word = word ++ (if (n == 0) "" else "|") ++ "--" ++ optionOf(i, @tagName(f)).long;
+        words = words ++ .{word ++ ">"};
+    }
+    if (i.commands) |c| words = words ++ .{if (c.optional) "[command]" else "<command>"};
+    for (i.positionals) |p| words = words ++ .{positional(p)};
+    return words;
+}
+
+test "a command's sections, each row with its term and notes" {
+    const T = struct {
+        jobs: u16 = 4,
+        color: bool = true,
+        files: []const []const u8 = &.{},
+        pub const spec: @import("spec.zig").Spec(@This()) = .{ .options = .{
+            .jobs = .{ .short = 'j', .help = "How many", .env = "JOBS" },
+            .color = .{ .section = "Output", .aliases = &.{"colour"}, .hidden_aliases = &.{"tint"} },
+            .files = .{ .positional = true },
+        } };
+    };
+    const all = comptime sections(&.{T});
+    try std.testing.expectEqual(3, all.len);
+    try std.testing.expectEqualStrings("Arguments", all[0].heading);
+    try std.testing.expectEqualStrings("[FILES]...", all[0].rows[0].term[0].bytes);
+    try std.testing.expectEqualStrings("Options", all[1].heading);
+    const jobs = all[1].rows[0];
+    try std.testing.expect(jobs.short);
+    try std.testing.expectEqual(5, jobs.term.len);
+    try std.testing.expectEqualStrings("--jobs", jobs.term[2].bytes);
+    try std.testing.expectEqualStrings("<JOBS>", jobs.term[4].bytes);
+    try std.testing.expectEqualStrings("How many [default:" ++ text.glue ++ "4] [env:" ++ text.glue ++ "JOBS]", jobs.description);
+    try std.testing.expectEqualStrings("Output", all[2].heading);
+    const color = all[2].rows[0];
+    try std.testing.expectEqual(3, color.term.len);
+    try std.testing.expectEqualStrings("--[no-]color", color.term[0].bytes);
+    try std.testing.expectEqualStrings("--colour", color.term[2].bytes);
+}

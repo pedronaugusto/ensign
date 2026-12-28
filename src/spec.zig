@@ -24,8 +24,11 @@ pub const Option = struct {
     short: ?u8 = null,
     /// The long name; the field name with `_` written `-` when null.
     long: ?[]const u8 = null,
-    /// Further long names that set the same field. Help shows none of them.
+    /// Further long names that set the same field, shown beside the long name.
     aliases: []const []const u8 = &.{},
+    /// Further long names that set it and are shown nowhere: a name the
+    /// option used to have.
+    hidden_aliases: []const []const u8 = &.{},
     /// The value's name in help and errors; the long name in capitals when null.
     value_name: ?[]const u8 = null,
     /// A variable read when the command line does not give the option:
@@ -66,8 +69,10 @@ pub const Command = struct {
     help: []const u8 = "",
     /// The name; the tag with `_` written `-` when null.
     name: ?[]const u8 = null,
-    /// Further names that select it.
+    /// Further names that select it, shown beside the name.
     aliases: []const []const u8 = &.{},
+    /// Further names that select it and are shown nowhere.
+    hidden_aliases: []const []const u8 = &.{},
     /// Selectable, but absent from help and completions.
     hidden: bool = false,
 };

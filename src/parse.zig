@@ -9,6 +9,7 @@ const text = @import("text.zig");
 const kinds = @import("kinds.zig");
 const value = @import("value.zig");
 const help = @import("help.zig");
+const outline = @import("outline.zig");
 const lookup = @import("lookup.zig");
 const diagnostic = @import("diagnostic.zig");
 const completer = @import("completer.zig");
@@ -384,6 +385,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             inline for (info.options) |o| {
                 if (!o.meta.hidden and (!only_global or o.meta.global)) {
                     nearest.consider("--" ++ o.long);
+                    inline for (o.meta.aliases) |alias| nearest.consider("--" ++ alias);
                     if (o.shows_negation) nearest.consider("--no-" ++ o.long);
                 }
             }
@@ -523,7 +525,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
 
         /// How help and messages spell an option.
         fn display(comptime o: model.Opt) []const u8 {
-            return if (o.positional) help.positional(o) else "--" ++ o.long;
+            return if (o.positional) outline.positional(o) else "--" ++ o.long;
         }
 
         fn positionalArg(self: *Self, st: *State, cursor: anytype, arg: []const u8) Error!void {
@@ -561,7 +563,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 if (comptime c.external()) |ext| return self.external(st, cursor, ext, arg);
                 var nearest: text.Nearest = .{ .typed = arg };
                 inline for (c.list) |sub| if (!sub.meta.hidden) {
-                    inline for (.{sub.name} ++ sub.aliases) |name| nearest.consider(name);
+                    inline for (.{sub.name} ++ sub.meta.aliases) |name| nearest.consider(name);
                 };
                 return st.fail(error.UnknownCommand, .{ .problem = .unknown_command, .argument = arg, .suggestion = nearest.best });
             };
@@ -618,11 +620,11 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             try self.relations(st);
             inline for (info.options) |o| {
                 if (o.required and !self.given.isSet(o.index))
-                    return st.fail(error.MissingOption, .{ .problem = .missing_option, .option = comptime spelledWithValue(o), .env = o.meta.env });
+                    return st.fail(error.MissingOption, .{ .problem = .missing_option, .option = comptime outline.spelledWithValue(o), .env = o.meta.env });
             }
             inline for (info.positionals, 0..) |p, i| {
                 const has = if (p.kind == .list) self.owned.isSet(slot(p)) else self.positional > i;
-                if (p.required and !has) return st.fail(error.MissingArgument, .{ .problem = .missing_argument, .option = help.positional(p) });
+                if (p.required and !has) return st.fail(error.MissingArgument, .{ .problem = .missing_argument, .option = outline.positional(p) });
             }
             if (info.commands) |c| if (!c.optional and !self.chose)
                 return st.fail(error.MissingCommand, .{ .problem = .missing_command, .expected = comptime commandList(c) });
@@ -722,7 +724,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 if (self.given.isSet(subject.index)) inline for (r.needs) |f| {
                     const need = info.options[comptime indexOf(@tagName(f))];
                     if (!self.given.isSet(need.index))
-                        return st.fail(error.MissingOption, .{ .problem = .required_by, .option = comptime spelledWithValue(need), .other = "--" ++ subject.long, .env = need.meta.env });
+                        return st.fail(error.MissingOption, .{ .problem = .required_by, .option = comptime outline.spelledWithValue(need), .other = "--" ++ subject.long, .env = need.meta.env });
                 };
             }
             inline for (s.required_groups) |group| {
@@ -733,11 +735,6 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 if (!any) return st.fail(error.MissingOption, .{ .problem = .missing_one, .expected = comptime groupList(group) });
                 if (comptime exclusive(group)) try atMostOne(st, group, self.given);
             }
-        }
-
-        /// `--name <VALUE>`, or `--name` for a flag or count.
-        fn spelledWithValue(comptime o: model.Opt) []const u8 {
-            return "--" ++ o.long ++ if (o.takesValue()) " <" ++ o.value_name ++ ">" else "";
         }
 
         fn groupList(comptime group: anytype) []const u8 {

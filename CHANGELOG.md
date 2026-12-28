@@ -6,11 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `ensign.Option.hidden_aliases` and `ensign.Command.hidden_aliases`: names that parse and are shown nowhere.
+
 ### Changed
 
 - Requires Zig 0.17.1 (`minimum_zig_version`).
 - The README opens its usage with a short whole program, `examples/quickstart.zig`, which the tests run.
 - Every name a module exports has a doc comment.
+- Help shows an option's `aliases` beside its name, as the manual page did and as commands' were shown, and a mistyped name is answered with one of them. A name to keep out of sight goes in `hidden_aliases`.
 
 ## [0.5.0] - 2026-12-25
 

@@ -162,3 +162,30 @@ test "an empty default is not shown" {
     try std.testing.expect(std.mem.find(u8, page, "[default: ]") == null);
     try std.testing.expect(std.mem.find(u8, page, "[default: 0]") != null);
 }
+
+/// An option and a command under several names, some of them kept for old scripts.
+const Renamed = struct {
+    color: enum { auto, never } = .auto,
+    command: ?union(enum) { remove } = null,
+    pub const spec: ensign.Spec(@This()) = .{
+        .name = "renamed",
+        .options = .{ .color = .{ .short = 'c', .aliases = &.{"colour"}, .hidden_aliases = &.{"tint"}, .help = "When to colour" } },
+        .commands = .{ .remove = .{ .aliases = &.{"rm"}, .hidden_aliases = &.{"unlink"}, .help = "Remove it" } },
+    };
+};
+
+test "help and the manual page show an option's aliases, and the hidden ones only parse" {
+    var buffer: [4096]u8 = undefined;
+    const page = try support.helpPage(Renamed, &.{"--help"}, 100, &buffer);
+    try std.testing.expect(std.mem.find(u8, page, "\n  -c, --color, --colour <COLOR>  When to colour") != null);
+    try std.testing.expect(std.mem.find(u8, page, "\n  remove, rm ") != null);
+    try std.testing.expect(std.mem.find(u8, page, "tint") == null);
+    try std.testing.expect(std.mem.find(u8, page, "unlink") == null);
+    var w: std.Io.Writer = .fixed(&buffer);
+    try ensign.writeManPage(Renamed, &w, .{});
+    try std.testing.expect(std.mem.find(u8, w.buffered(), "\\fB\\-c\\fR, \\fB\\-\\-color\\fR, \\fB\\-\\-colour\\fR \\fI<COLOR>\\fR\n") != null);
+    try std.testing.expect(std.mem.find(u8, w.buffered(), "tint") == null);
+    const v = try support.parsed(Renamed, &.{ "--tint=never", "unlink" });
+    try std.testing.expect(v.color == .never and v.command != null);
+    try support.fails(Renamed, &.{"--colou"}, error.UnknownOption, "renamed: unknown option '--colou'; did you mean '--color'?");
+}

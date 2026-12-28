@@ -294,7 +294,8 @@ swaps of neighbours), when at most a third of it differs.
 Help is generated from the same declaration: the usage line, the description,
 commands, positionals and options by section with their defaults, variables and
 possible values, the global options of the commands above, examples and closing
-sections. It is wrapped to the width asked for, where Unicode's line breaking
+sections. An option and a command are shown with their `aliases`; a name kept
+only for old scripts goes in `hidden_aliases`, which parse and are shown nowhere. It is wrapped to the width asked for, where Unicode's line breaking
 rules let a line break (between Chinese or Japanese characters too), though
 never inside an ASCII word, so an option or a path stays whole; `parseOrExit`
 asks the terminal (`COLUMNS`, then the terminal itself) and wraps at 100
@@ -366,8 +367,8 @@ UTF-8 as `\xNN`.
 | Call | Does |
 |---|---|
 | `Spec(T)` | The declaration type: `name`, `version`, `about`, `description`, `options`, `commands`, `conflicts`, `requires`, `required_groups`, `implies`, `examples`, `sections`, and the `help` and `version_flag` flags, null to leave them to the program |
-| `Option` | A field's `help`, `short`, `long`, `aliases`, `value_name`, `env`, `positional`, `count`, `global`, `hidden`, `negatable`, `delimiter`, `hint`, `complete`, `section` and `raw` |
-| `Command` | A subcommand's `help`, `name`, `aliases` and `hidden` |
+| `Option` | A field's `help`, `short`, `long`, `aliases`, `hidden_aliases`, `value_name`, `env`, `positional`, `count`, `global`, `hidden`, `negatable`, `delimiter`, `hint`, `complete`, `section` and `raw` |
+| `Command` | A subcommand's `help`, `name`, `aliases`, `hidden_aliases` and `hidden` |
 | `External` | The payload of a subcommand that takes any other name: the `name` given and its `args` |
 | `parseOrExit(T, init)` | Parses the process's arguments; answers help, the version and mistakes, and exits |
 | `parseArgs(T, arena, args, options)` | Parses a `std.process.Args`; decoded arguments and lists live in `arena` |
