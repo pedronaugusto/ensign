@@ -3,6 +3,7 @@
 //! what it answers as it is, so each answer is quoted for it.
 const std = @import("std");
 const tree = @import("tree.zig");
+const spec = @import("../spec.zig");
 const Writer = std.Io.Writer;
 const Node = tree.Node;
 
@@ -93,7 +94,10 @@ const completer =
     \\    }
     \\    function Add-EnsignValues([string]$valueKey) {
     \\        switch -CaseSensitive (Get-EnsignKind $valueKey) {
-    \\            'values' { foreach ($v in @(Get-EnsignValues $valueKey)) { Add-EnsignResult $v 'ParameterValue' '' } }
+    \\            'values' {
+    \\                $offer = @(Get-EnsignValues $valueKey)
+    \\                for ($n = 0; $n + 1 -lt $offer.Count; $n += 2) { Add-EnsignResult $offer[$n] 'ParameterValue' $offer[$n + 1] }
+    \\            }
     \\            'command' { foreach ($c in @(Get-Command -CommandType Application -ErrorAction SilentlyContinue)) { Add-EnsignResult $c.Name 'Command' '' } }
     \\            'program' {
     \\                $rest = @($words | Select-Object -Skip 1)
@@ -211,9 +215,10 @@ fn listPositionals(nodes: []const Node, w: *Writer, only_values: bool) Writer.Er
     if (any) try w.writeAll("            default {}\n        }\n");
 }
 
-fn values(w: *Writer, list: []const []const u8) Writer.Error!void {
+/// Each value and its help, which is empty where there is none.
+fn values(w: *Writer, list: []const spec.Value) Writer.Error!void {
     try w.writeAll(" { return @(");
-    for (list, 0..) |v, n| try w.print("{s}'{s}'", .{ if (n == 0) "" else ", ", v });
+    for (list, 0..) |v, n| try pair(w, v.name, v.help, n == 0);
     try w.writeAll(") }\n");
 }
 

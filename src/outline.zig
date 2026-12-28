@@ -201,9 +201,10 @@ fn describe(comptime i: model.Info, comptime o: model.Opt) []const u8 {
         out = noted(out, "without" ++ text.glue ++ "a" ++ text.glue ++ "value:", one(o.Value, if (o.optional) v.? else v));
     }
     if (o.meta.env) |name| out = noted(out, "env:", name);
-    if (kinds.of(o.Value) == .enumeration and o.kind != .count) {
+    const choices = o.choices();
+    if (choices.len != 0 and o.meta.values.len == 0) {
         var values: []const u8 = "";
-        for (value.names(o.Value), 0..) |name, n| values = values ++ (if (n == 0) "" else ", ") ++ name;
+        for (choices, 0..) |v, n| values = values ++ (if (n == 0) "" else ", ") ++ v.name;
         out = noted(out, "possible" ++ text.glue ++ "values:", values);
     }
     for (i.specOf().requires) |r| {
@@ -221,6 +222,10 @@ fn describe(comptime i: model.Info, comptime o: model.Opt) []const u8 {
         }
         out = noted(out, "implies:", sets);
     }
+    // Values with help of their own, a line each.
+    if (o.meta.values.len != 0) for (choices) |v| {
+        out = out ++ (if (out.len == 0) "" else "\n") ++ v.name ++ (if (v.help.len == 0) "" else ": " ++ v.help);
+    };
     return out;
 }
 

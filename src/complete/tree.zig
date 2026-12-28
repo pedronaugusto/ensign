@@ -2,8 +2,8 @@
 //! spelling the line may hold there and what follows it.
 const std = @import("std");
 const model = @import("../model.zig");
+const spec = @import("../spec.zig");
 const text = @import("../text.zig");
-const value = @import("../value.zig");
 /// What a value is: only an enum offers values to complete.
 const kinds = @import("../kinds.zig");
 const completer = @import("../completer.zig");
@@ -31,7 +31,7 @@ pub const Entry = struct {
     /// negation when help shows it, and `-s`.
     offered: []const []const u8,
     kind: Kind,
-    values: []const []const u8 = &.{},
+    values: []const spec.Value = &.{},
     help: []const u8,
     hidden: bool,
     /// It takes its value only attached, `--name=value`: the next word is not
@@ -53,7 +53,7 @@ pub const Sub = struct {
 
 pub const Positional = struct {
     kind: Kind,
-    values: []const []const u8 = &.{},
+    values: []const spec.Value = &.{},
     /// It takes every argument from its position on.
     list: bool,
     /// What answers when `kind` is `program`.
@@ -189,9 +189,17 @@ fn kindOf(comptime o: model.Opt) Kind {
     };
 }
 
-fn valuesOf(comptime o: model.Opt) []const []const u8 {
-    if (kindOf(o) == .values) return value.names(o.Value);
-    return &.{};
+fn valuesOf(comptime o: model.Opt) []const spec.Value {
+    if (kindOf(o) != .values) return &.{};
+    var out: []const spec.Value = &.{};
+    for (o.choices()) |v| out = out ++ .{spec.Value{ .name = v.name, .help = firstLine(v.help) }};
+    return out;
+}
+
+/// Whether any of `values` has help to show beside it.
+pub fn described(values: []const spec.Value) bool {
+    for (values) |v| if (v.help.len != 0) return true;
+    return false;
 }
 
 /// The field's completer, else its type's.
@@ -241,9 +249,16 @@ pub fn answering(list: []const Answer, key: []const u8) ?completer.Completer {
     return null;
 }
 
-/// The first line of a help text.
-pub fn firstLine(comptime help: []const u8) []const u8 {
-    return help[0 .. std.mem.findScalar(u8, help, '\n') orelse help.len];
+/// The first line of a help text, with a space for each control character: a
+/// tab or an escape in it would end or change what a script holds.
+fn firstLine(comptime help: []const u8) []const u8 {
+    const len = std.mem.findScalar(u8, help, '\n') orelse help.len;
+    var out: [len]u8 = help[0..len].*;
+    for (&out) |*c| {
+        if (std.ascii.isControl(c.*)) c.* = ' ';
+    }
+    const final = out;
+    return &final;
 }
 
 /// Whether a program name can be written into every script as it is.

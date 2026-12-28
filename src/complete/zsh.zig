@@ -2,6 +2,7 @@
 //! alike, and offers with their descriptions through `_describe`.
 const std = @import("std");
 const tree = @import("tree.zig");
+const spec = @import("../spec.zig");
 const bash = @import("bash.zig");
 const Writer = std.Io.Writer;
 const Node = tree.Node;
@@ -20,7 +21,7 @@ const functions =
     \\_ensign_<id>_complete() {
     \\    _ensign_<id>_kind "$1"
     \\    case "$REPLY" in
-    \\        values) _ensign_<id>_values "$1"; compadd -- ${=REPLY} ;;
+    \\        values) _ensign_<id>_described "$1"; _describe -t values value ensign_items ;;
     \\        file) _files ;;
     \\        directory) _files -/ ;;
     \\        command) _command_names -e ;;
@@ -142,19 +143,34 @@ const functions =
     \\    compdef _ensign_<id>
 ;
 
-/// `_ensign_<name>_described`: fills `ensign_items` with `spelling:help`.
+/// `_ensign_<name>_described`: fills `ensign_items` with `spelling:help`, the
+/// options and commands of a path, and the values of a key.
 fn described(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!void {
     try bash.writeAll(w, "_ensign_<id>_described() {\n    case \"$1\" in\n", name);
     for (nodes) |node| {
         try w.print("        'options:{s}') ensign_items=(", .{node.path});
         for (node.entries) |e| for (e.offered) |spelling| try item(w, spelling, e.help);
         try w.writeAll(") ;;\n");
+        for (node.entries) |e| if (e.kind == .values) {
+            try bash.pattern(w, node.path, e.spellings, tree.valueKey(e));
+            try values(w, e.values);
+        };
+        for (node.positionals, 0..) |p, n| if (p.kind == .values) {
+            try bash.positional(w, node.path, p, n);
+            try values(w, p.values);
+        };
         if (node.subs.len == 0) continue;
         try w.print("        'commands:{s}') ensign_items=(", .{node.path});
         for (node.subs) |sub| if (!sub.hidden) try item(w, sub.name, sub.help);
         try w.writeAll(") ;;\n");
     }
     try w.writeAll("        *) ensign_items=() ;;\n    esac\n}\n");
+}
+
+fn values(w: *Writer, list: []const spec.Value) Writer.Error!void {
+    try w.writeAll(") ensign_items=(");
+    for (list) |v| try item(w, v.name, v.help);
+    try w.writeAll(") ;;\n");
 }
 
 /// One `_describe` item in single quotes: `spelling:help`.

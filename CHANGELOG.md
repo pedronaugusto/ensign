@@ -16,6 +16,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ensign.Spec(T).bare`: the value an option takes when it is given without one, so that `--color` alone is `--color=always`. Such an option takes a value only when it is attached. Help, the manual page and the completion scripts know it.
 - `ensign.mistake` and `ensign.Mistake`: a mistake the program finds in arguments that parsed, as the diagnostic the parser would give, with the command and the usage; `ensign.exitWith` prints a diagnostic as `parseOrExit` does and exits with status 2. `ensign.Diagnostic.message` holds words of the program's own.
 - `ensign.Spec(T).groups` and `ensign.Group`: the headings of options and subcommands in help, in order, each with a line of its own; a `section` that names none of them does not compile. `ensign.Command.section` lists a subcommand under a heading, and a positional's `ensign.Option.section` is read, where it was ignored.
+- `ensign.Option.values` and `ensign.Value`: help for the values of an enum, listed one a line in help and the manual page and shown beside the value by zsh, fish and PowerShell.
 
 ### Changed
 
@@ -23,6 +24,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The README opens its usage with a short whole program, `examples/quickstart.zig`, which the tests run.
 - Every name a module exports has a doc comment.
 - Help shows an option's `aliases` beside its name, as the manual page did and as commands' were shown, and a mistyped name is answered with one of them. A name to keep out of sight goes in `hidden_aliases`.
+
+### Fixed
+
+- A control character in the first line of a help text is written as a space in a completion script.
 
 ## [0.5.0] - 2026-12-25
 

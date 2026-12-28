@@ -319,7 +319,10 @@ own:
 },
 ```
 
-With groups declared, a `section` that names none of them does not compile. It is wrapped to the width asked for, where Unicode's line breaking
+With groups declared, a `section` that names none of them does not compile.
+An enum's values are named after an option's help; with `values` each has a
+line and help of its own, which shells that describe what they offer show too:
+`.values = &.{.{ .name = "auto", .help = "When a terminal reads it" }}`. It is wrapped to the width asked for, where Unicode's line breaking
 rules let a line break (between Chinese or Japanese characters too), though
 never inside an ASCII word, so an option or a path stays whole; `parseOrExit`
 asks the terminal (`COLUMNS`, then the terminal itself) and wraps at 100
@@ -391,7 +394,7 @@ UTF-8 as `\xNN`.
 | Call | Does |
 |---|---|
 | `Spec(T)` | The declaration type: `name`, `version`, `about`, `description`, `options`, `commands`, `conflicts`, `requires`, `required_groups`, `implies`, `bare`, `groups`, `examples`, `sections`, and the `help` and `version_flag` flags, null to leave them to the program |
-| `Option` | A field's `help`, `short`, `long`, `aliases`, `hidden_aliases`, `value_name`, `env`, `positional`, `count`, `global`, `hidden`, `negatable`, `delimiter`, `hint`, `complete`, `section` and `raw` |
+| `Option` | A field's `help`, `short`, `long`, `aliases`, `hidden_aliases`, `value_name`, `values`, `env`, `positional`, `count`, `global`, `hidden`, `negatable`, `delimiter`, `hint`, `complete`, `section` and `raw` |
 | `Command` | A subcommand's `help`, `name`, `aliases`, `hidden_aliases`, `hidden` and `section` |
 | `External` | The payload of a subcommand that takes any other name: the `name` given and its `args` |
 | `parseOrExit(T, init)` | Parses the process's arguments; answers help, the version and mistakes, and exits |

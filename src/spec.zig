@@ -16,6 +16,13 @@ pub const Hint = enum {
     command,
 };
 
+/// What help says of one value of an enum.
+pub const Value = struct {
+    /// The value as the command line spells it: the tag with `_` written `-`.
+    name: []const u8,
+    help: []const u8 = "",
+};
+
 /// One field's command-line spelling and help.
 pub const Option = struct {
     /// One line or a paragraph; help wraps it to the terminal.
@@ -31,6 +38,10 @@ pub const Option = struct {
     hidden_aliases: []const []const u8 = &.{},
     /// The value's name in help and errors; the long name in capitals when null.
     value_name: ?[]const u8 = null,
+    /// For an enum: the help of its values, each by name. Help then lists
+    /// every value on a line of its own, and shells that describe what they
+    /// offer show it. A name the enum does not have does not compile.
+    values: []const Value = &.{},
     /// A variable read when the command line does not give the option:
     /// the command line wins over it, and it wins over the default.
     env: ?[]const u8 = null,

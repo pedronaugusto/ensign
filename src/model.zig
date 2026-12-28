@@ -53,6 +53,22 @@ pub const Opt = struct {
         return o.kind == .single or o.kind == .list;
     }
 
+    /// The values of an enum option or positional, in the order they are
+    /// declared, each with the help the declaration gives it; none for
+    /// another type.
+    pub fn choices(comptime o: Opt) []const spec.Value {
+        if (!o.takesValue() or kinds.of(o.Value) != .enumeration) return &.{};
+        var out: []const spec.Value = &.{};
+        for (@typeInfo(o.Value).@"enum".field_names) |tag| {
+            const name = text.dashed(tag);
+            const help = for (o.meta.values) |v| {
+                if (std.mem.eql(u8, v.name, name)) break v.help;
+            } else "";
+            out = out ++ .{spec.Value{ .name = name, .help = help }};
+        }
+        return out;
+    }
+
     /// The field's default, when it has one.
     pub fn default(comptime o: Opt) ?o.Field {
         return o.attrs.defaultValue(o.Field);
@@ -230,6 +246,7 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
         kind = .count;
     }
     if (kind != .flag and kind != .count) checkValue(where, Value);
+    checkValues(where, Value, kind, meta.values);
     if (meta.delimiter != null and kind != .list) @compileError("ensign: " ++ where ++ ": a delimiter splits list values; the field is no list");
     if (meta.raw) {
         if (!meta.positional or kind != .list or kinds.of(Value) != .text) @compileError("ensign: " ++ where ++ ": raw arguments are a positional list of text, []const []const u8");
@@ -289,6 +306,19 @@ fn checkValue(comptime where: []const u8, comptime V: type) void {
             @compileError("ensign: " ++ where ++ ": " ++ @typeName(V) ++ " is a non-exhaustive enum, whose values have no names to read; make it exhaustive, or use an aegis integer, Duration or Bytes")
         else
             @compileError("ensign: " ++ where ++ ": " ++ @typeName(V) ++ " is no command-line value; use an integer, float, enum, bool, []const u8, an aegis integer, Duration or Bytes, a type declaring ensign_value, or a slice of one"),
+    }
+}
+
+/// That each value given help is one the enum has, named once.
+fn checkValues(comptime where: []const u8, comptime V: type, comptime kind: Kind, comptime described: []const spec.Value) void {
+    if (described.len == 0) return;
+    if (kind == .flag or kind == .count or kinds.of(V) != .enumeration) @compileError("ensign: " ++ where ++ ": .values describes the values of an enum, and the field takes none");
+    for (described, 0..) |v, n| {
+        for (described[0..n]) |seen| if (std.mem.eql(u8, seen.name, v.name)) @compileError("ensign: " ++ where ++ ": .values describes " ++ v.name ++ " twice");
+        const known = for (@typeInfo(V).@"enum".field_names) |tag| {
+            if (std.mem.eql(u8, text.dashed(tag), v.name)) break true;
+        } else false;
+        if (!known) @compileError("ensign: " ++ where ++ ": .values describes " ++ v.name ++ ", which is no value of " ++ @typeName(V));
     }
 }
 

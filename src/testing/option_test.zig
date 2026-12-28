@@ -109,3 +109,56 @@ test "the program is asked about an attached value by a key of its own" {
     try std.testing.expect(ensign.completionRequest(Asked, "1::--host=", &.{""}).completer != null);
     try std.testing.expect(ensign.completionRequest(Asked, "1::--host", &.{""}).completer == null);
 }
+
+const Level = enum { low, very_high };
+
+const Tune = struct {
+    level: Level = .low,
+    target: Level,
+    pub const spec: ensign.Spec(@This()) = .{
+        .name = "tune",
+        .options = .{
+            .level = .{ .short = 'l', .help = "How hard to try", .values = &.{.{ .name = "very-high", .help = "It's \\slow\\: \"hours\", $HOME `id` $(id)\tor more" }} },
+            .target = .{ .positional = true, .values = &.{.{ .name = "low", .help = "The floor" }} },
+        },
+    };
+};
+
+test "help and the manual page give each value a line where values have help" {
+    var buffer: [4096]u8 = undefined;
+    const page = try support.helpPage(Tune, &.{"--help"}, 100, &buffer);
+    try std.testing.expect(std.mem.find(u8, page,
+        \\  <TARGET>             low: The floor
+        \\                       very-high
+        \\
+    ) != null);
+    try std.testing.expect(std.mem.find(u8, page,
+        \\  -l, --level <LEVEL>  How hard to try [default: low]
+        \\                       low
+        \\                       very-high: It's
+    ) != null);
+    try std.testing.expect(std.mem.find(u8, page, "possible values") == null);
+    var w: std.Io.Writer = .fixed(&buffer);
+    try ensign.writeManPage(Tune, &w, .{});
+    try std.testing.expect(std.mem.find(u8, w.buffered(), "low: The floor\n.br\nvery\\-high\n") != null);
+}
+
+test "scripts hold a value's help in their shell's own quotes, and offer the values" {
+    const quoted = [_]struct { ensign.Shell, []const u8 }{
+        .{ .zsh, "'very-high:It'\\''s \\slow\\: \"hours\", $HOME `id` $(id) or more'" },
+        .{ .fish, "very-high 'It\\'s \\\\slow\\\\: \"hours\", $HOME `id` $(id) or more'" },
+        .{ .powershell, "'very-high', 'It''s \\slow\\: \"hours\", $HOME `id` $(id) or more'" },
+    };
+    for (quoted) |q| {
+        var w: std.Io.Writer.Allocating = .init(std.testing.allocator);
+        defer w.deinit();
+        try ensign.writeCompletion(Tune, q[0], &w.writer, "tune");
+        try std.testing.expect(std.mem.find(u8, w.written(), q[1]) != null);
+    }
+    try completes(Tune, "tune", &.{
+        .{ .line = "tune --level ", .want = "low very-high" },
+        .{ .line = "tune -l v", .want = "very-high" },
+        .{ .line = "tune ", .want = "low very-high" },
+        .{ .line = "tune --level=v", .want = "--level=very-high" },
+    });
+}

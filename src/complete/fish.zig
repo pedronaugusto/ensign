@@ -3,6 +3,7 @@
 //! condition that the line is in that command.
 const std = @import("std");
 const tree = @import("tree.zig");
+const spec = @import("../spec.zig");
 const bash = @import("bash.zig");
 const Writer = std.Io.Writer;
 const Node = tree.Node;
@@ -183,12 +184,16 @@ fn kinds(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!void {
     };
     try w.writeAll("    end\nend\n");
     try bash.writeAll(w, "function __ensign_<id>_values\n    switch $argv[1]\n", name);
-    for (nodes) |node| for (node.entries) |e| if (e.kind == .values) {
-        try case(w, node.path, e.spellings, tree.valueKey(e));
-        try w.writeAll("            printf '%s\\n'");
-        for (e.values) |v| try w.print(" {s}", .{v});
-        try w.writeByte('\n');
-    };
+    for (nodes) |node| {
+        for (node.entries) |e| if (e.kind == .values) {
+            try case(w, node.path, e.spellings, tree.valueKey(e));
+            try printed(w, e.values);
+        };
+        for (node.positionals, 0..) |p, n| if (p.kind == .values) {
+            try w.print("        case '{s}:#{d}'\n", .{ node.path, n });
+            try printed(w, p.values);
+        };
+    }
     try w.writeAll("    end\nend\n");
     try bash.writeAll(w, "function __ensign_<id>_sub\n    switch $argv[1]\n", name);
     for (nodes) |node| for (node.subs) |sub| {
@@ -197,6 +202,20 @@ fn kinds(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!void {
         try w.print("\n            echo '{s}'\n", .{sub.path});
     };
     try w.writeAll("        case '*'\n            return 1\n    end\nend\n");
+}
+
+/// Prints values a line each, with a tab before the help of those that have it.
+fn printed(w: *Writer, list: []const spec.Value) Writer.Error!void {
+    const help = tree.described(list);
+    try w.writeAll(if (help) "            printf '%s\\t%s\\n'" else "            printf '%s\\n'");
+    for (list) |v| {
+        try w.print(" {s}", .{v.name});
+        if (help) {
+            try w.writeByte(' ');
+            try quoted(w, v.help);
+        }
+    }
+    try w.writeByte('\n');
 }
 
 /// A `case` line of the spellings' keys. A `?` in a pattern is any character,
@@ -215,7 +234,7 @@ fn lines(node: Node, w: *Writer, name: []const u8) Writer.Error!void {
         for (e.offered) |spelling| {
             if (std.mem.startsWith(u8, spelling, "--")) try w.print(" -l {s}", .{spelling[2..]}) else try w.print(" -s '{s}'", .{spelling[1..]});
         }
-        try argument(w, e.kind, e.values, name, node.path, e.spellings[0], e.attached);
+        try argument(w, e.kind, name, node.path, e.spellings[0], e.attached);
         try description(w, e.help);
         try w.writeByte('\n');
     }
@@ -239,7 +258,7 @@ fn lines(node: Node, w: *Writer, name: []const u8) Writer.Error!void {
         var key: [24]u8 = undefined;
         switch (p.kind) {
             .file => try w.writeAll(" -F"),
-            else => try argument(w, p.kind, p.values, name, node.path, std.mem.print(&key, "#{d}", .{n}) catch unreachable, false), // glint-ignore: Z026 -- a usize in decimal fits 24 bytes
+            else => try argument(w, p.kind, name, node.path, std.mem.print(&key, "#{d}", .{n}) catch unreachable, false), // glint-ignore: Z026 -- a usize in decimal fits 24 bytes
         }
         try w.writeByte('\n');
     }
@@ -254,7 +273,7 @@ fn start(w: *Writer, name: []const u8, path: []const u8) Writer.Error!void {
 /// What a value takes: `-x` requires one and offers no files, `-r -F`
 /// requires one and offers files. Without `-r`, which `-x` holds too, fish
 /// completes a value only when it is attached: `-f` alone offers no files there.
-fn argument(w: *Writer, kind: tree.Kind, values: []const []const u8, name: []const u8, path: []const u8, spelling: []const u8, attached: bool) Writer.Error!void {
+fn argument(w: *Writer, kind: tree.Kind, name: []const u8, path: []const u8, spelling: []const u8, attached: bool) Writer.Error!void {
     const only = if (attached) " -f" else " -x";
     switch (kind) {
         .program => {
@@ -268,17 +287,23 @@ fn argument(w: *Writer, kind: tree.Kind, values: []const []const u8, name: []con
         .directory => try w.print("{s} -a '(__fish_complete_directories)'", .{only}),
         .command => try w.print("{s} -a '(__fish_complete_command)'", .{only}),
         .values => {
-            try w.print("{s} -a '", .{only});
-            for (values, 0..) |v, n| try w.print("{s}{s}", .{ if (n == 0) "" else " ", v });
-            try w.writeByte('\'');
+            try w.print("{s} -a '(__ensign_", .{only});
+            try tree.writeIdentifier(w, name);
+            try w.print("_values \"{s}:{s}{s}\")'", .{ path, spelling, if (attached) "=" else "" });
         },
     }
 }
 
 fn description(w: *Writer, help: []const u8) Writer.Error!void {
     if (help.len == 0) return;
-    try w.writeAll(" -d '");
-    for (help) |c| switch (c) {
+    try w.writeAll(" -d ");
+    try quoted(w, help);
+}
+
+/// `s` in single quotes, where fish reads a backslash before `\` and `'` only.
+fn quoted(w: *Writer, s: []const u8) Writer.Error!void {
+    try w.writeByte('\'');
+    for (s) |c| switch (c) {
         '\\' => try w.writeAll("\\\\"),
         '\'' => try w.writeAll("\\'"),
         else => try w.writeByte(c),
