@@ -72,9 +72,7 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
         const u = if (c.optional) (@field(v, c.field) orelse return) else @field(v, c.field);
         switch (u) {
             inline else => |payload, tag| {
-                const sub = comptime for (c.list) |sub| {
-                    if (std.mem.eql(u8, sub.tag, @tagName(tag))) break sub;
-                } else unreachable;
+                const sub = comptime c.tagged(@tagName(tag));
                 if (@TypeOf(payload) == spec.External) {
                     // The name must read back as this variant: no other subcommand's, and no option.
                     if (payload.name.len == 0 or payload.name[0] == '-') return error.Unrepresentable;

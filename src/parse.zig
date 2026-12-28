@@ -575,7 +575,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 inline 0...c.list.len - 1 => |i| {
                     const sub = c.list[i];
                     if (sub.external) unreachable else { // unreachable: the table holds no external variant
-                        const P = if (sub.Payload == void) Bare(sub.meta.help) else sub.Payload;
+                        const P = sub.Arguments();
                         var payload: P = defaults(P);
                         var child: Frame(chain ++ .{P}, names ++ .{sub.name}, Self) = .{ .out = &payload, .parent = self };
                         try child.run(st, cursor);
@@ -772,12 +772,5 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             }
             return out;
         }
-    };
-}
-
-/// The arguments of a subcommand that has none: only its help line.
-fn Bare(comptime about: []const u8) type {
-    return struct {
-        pub const spec: @import("spec.zig").Spec(@This()) = .{ .about = about };
     };
 }

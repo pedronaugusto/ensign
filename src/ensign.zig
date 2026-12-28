@@ -11,6 +11,7 @@ const process = @import("process.zig");
 const rendering = @import("render.zig");
 const completer = @import("completer.zig");
 const man = @import("man.zig");
+const mistakes = @import("mistake.zig");
 
 pub const Spec = spec.Spec;
 pub const Option = spec.Option;
@@ -28,10 +29,13 @@ pub const Help = parser.Help;
 pub const Version = parser.Version;
 pub const Diagnostic = diagnostic.Diagnostic;
 pub const Problem = diagnostic.Problem;
+pub const Mistake = mistakes.Mistake;
+pub const mistake = mistakes.mistake;
 pub const free = parser.free;
 pub const ArgsError = process.ArgsError;
 pub const parseArgs = process.parseArgs;
 pub const parseOrExit = process.parseOrExit;
+pub const exitWith = process.exitWith;
 pub const terminalWidth = process.terminalWidth;
 pub const stdout = process.stdout;
 pub const stderr = process.stderr;
@@ -77,4 +81,5 @@ test {
     _ = @import("kinds.zig");
     _ = completer;
     _ = man;
+    _ = mistakes;
 }

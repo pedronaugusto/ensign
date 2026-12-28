@@ -138,9 +138,15 @@ const ensign = @import("ensign");
 // Help, the version and mistakes are answered here, and the program exits.
 const cli = ensign.parseOrExit(Cli, init);
 switch (cli.command) {
-    .build => |b| try out.print("verbose={d} color={t} jobs={d} timeout={f} target={s} files={d}\n", .{
-        cli.verbose, cli.color, if (b.jobs) |jobs| jobs.raw() else 0, b.timeout, b.target orelse "native", b.files.len,
-    }),
+    .build => |b| {
+        // A mistake only the program can see is told in the parser's words.
+        for (b.files) |file| if (std.mem.endsWith(u8, file, "/")) {
+            ensign.exitWith(init, ensign.mistake(Cli, &cli, Build, .{ .invalid = .{ .field = .files, .value = file, .expected = "a file, not a directory" } }));
+        };
+        try out.print("verbose={d} color={t} jobs={d} timeout={f} target={s} files={d}\n", .{
+            cli.verbose, cli.color, if (b.jobs) |jobs| jobs.raw() else 0, b.timeout, b.target orelse "native", b.files.len,
+        });
+    },
     .completions => |c| try ensign.writeCompletion(Cli, c.shell, out, "usage"),
     .man => |m| try manual(out, m.command),
 }
@@ -155,7 +161,10 @@ Usage: usage build [options] [FILES]...
 Try 'usage build --help' for more information.
 ```
 
-and exits with status 2. A program that handles mistakes itself calls `parse`
+and exits with status 2. A mistake the program finds itself, once it has
+looked at the values, is told the same way: `mistake` makes it into a
+diagnostic of the command that was given, naming the field as help spells it, and
+`exitWith` prints it and exits with status 2. A program that handles mistakes itself calls `parse`
 on any slice of arguments, and a `Diagnostic` says what went wrong:
 
 <!-- BEGIN GENERATED zig build docs -- handled -->
@@ -380,6 +389,8 @@ UTF-8 as `\xNN`.
 | `Outcome(T)` | `.parsed`, or `.help` and `.version`, which `write` themselves, or `.complete`, a completion script's request |
 | `Error` | `UnknownOption`, `UnknownCommand`, `UnexpectedArgument`, `MissingValue`, `UnexpectedValue`, `InvalidValue`, `MissingOption` (a required option, one a given option requires, or none of a required group), `MissingArgument`, `MissingCommand`, `Conflict`, `OutOfMemory` |
 | `Diagnostic` | What went wrong: `writeMessage` writes one line, `write` adds the usage and where help is |
+| `mistake(T, value, C, Mistake(C))` | The diagnostic of a mistake the program found in the arguments of the command `C`: an `invalid` value, a `missing` field, one that `needs` another, a `conflict`, or `other` words |
+| `exitWith(init, diagnostic)` | Prints a diagnostic as `parseOrExit` does, and exits with status 2 |
 | `free(T, gpa, value)` | Releases the lists `parse` allocated |
 | `writeHelp(T, writer, program, width)` | Writes the root command's help |
 | `writeCompletion(T, shell, writer, program)` | Writes the bash, zsh, fish or PowerShell script |

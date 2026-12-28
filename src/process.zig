@@ -79,14 +79,7 @@ pub fn parseOrExit(comptime T: type, init: std.process.Init) T {
         .diagnostic = &diagnostic,
     }) catch |err| switch (err) {
         error.OutOfMemory => std.process.fatal("out of memory reading the command line", .{}),
-        else => {
-            var buffer: [1024]u8 = undefined;
-            var w = stderr(init.io, &buffer);
-            const width = (terminalWidth(init.io, .stderr(), init.environ_map) catch std.process.exit(2)) orelse default_width;
-            diagnostic.write(&w.interface, @min(width, max_width)) catch std.process.exit(2);
-            w.interface.flush() catch std.process.exit(2);
-            std.process.exit(2);
-        },
+        else => exitWith(init, diagnostic),
     };
     switch (outcome) {
         .parsed => |v| return v,
@@ -118,6 +111,27 @@ pub fn parseOrExit(comptime T: type, init: std.process.Init) T {
             std.process.exit(0);
         },
     }
+}
+
+/// Prints a mistake as `parseOrExit` prints one, its message and the
+/// command's usage to standard error, and exits with status 2: for a mistake
+/// the program found itself, made with `ensign.mistake`. A diagnostic that
+/// names no program is given the process's name.
+pub fn exitWith(init: std.process.Init, d: Diagnostic) noreturn {
+    var shown = d;
+    if (shown.program.len == 0) {
+        // glint-ignore: Z026 -- without the memory to read the name the message says "program"
+        if (init.minimal.args.iterateAllocator(init.arena.allocator())) |arguments| {
+            var it = arguments;
+            if (it.next()) |first| shown.program = programName(first);
+        } else |_| {}
+    }
+    var buffer: [1024]u8 = undefined;
+    var w = stderr(init.io, &buffer);
+    const width = (terminalWidth(init.io, .stderr(), init.environ_map) catch std.process.exit(2)) orelse default_width;
+    shown.write(&w.interface, @min(width, max_width)) catch std.process.exit(2);
+    w.interface.flush() catch std.process.exit(2);
+    std.process.exit(2);
 }
 
 /// Standard output, written as the stream it is: each write goes where the

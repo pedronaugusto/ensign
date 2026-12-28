@@ -20,9 +20,9 @@ pub const Page = struct {
     }
 };
 
-/// The kinds of mistake. Each belongs to one error of the parser's, and
-/// `error.MissingOption` has three: `missing_option`, `required_by` and
-/// `missing_one`.
+/// The kinds of mistake. Each but `refused` belongs to one error of the
+/// parser's, and `error.MissingOption` has three: `missing_option`,
+/// `required_by` and `missing_one`.
 pub const Problem = enum {
     unknown_option,
     unknown_command,
@@ -38,15 +38,18 @@ pub const Problem = enum {
     required_by,
     /// None of a required group's options was given.
     missing_one,
+    /// The program refused what parsed, for a reason of its own.
+    refused,
 };
 
 /// Filled by the parser when it returns an error other than
-/// `OutOfMemory`. Every slice borrows from the arguments, the environment
-/// or the declaration.
+/// `OutOfMemory`, or made by `ensign.mistake`. Every slice borrows from the
+/// arguments, the environment, the declaration or what the program gave.
 pub const Diagnostic = struct {
     problem: Problem = .unexpected_argument,
     /// The command whose arguments were being read.
     page: ?*const Page = null,
+    /// The program's name in the message; "program" is written when empty.
     program: []const u8 = "",
     /// What the command line held that the command does not take: the unknown
     /// option or command, or the unexpected argument.
@@ -66,10 +69,16 @@ pub const Diagnostic = struct {
     /// The variable a bad value came from, or one that could give a
     /// missing option.
     env: ?[]const u8 = null,
+    /// What a program's own refusal says.
+    message: []const u8 = "",
+
+    fn name(d: Diagnostic) []const u8 {
+        return if (d.program.len == 0) "program" else d.program;
+    }
 
     /// One line saying what is wrong, without a newline.
     pub fn writeMessage(d: Diagnostic, w: *Writer) Writer.Error!void {
-        if (d.page) |p| try p.writeName(w, d.program) else try text.writeEscaped(w, d.program);
+        if (d.page) |p| try p.writeName(w, d.name()) else try text.writeEscaped(w, d.name());
         try w.writeAll(": ");
         switch (d.problem) {
             .unknown_option => try quoted(w, "unknown option ", d.argument),
@@ -82,24 +91,25 @@ pub const Diagnostic = struct {
             },
             .invalid_value => {
                 try quoted(w, "invalid value ", d.value);
-                if (d.env) |name| {
+                if (d.env) |variable| {
                     try w.writeAll(" in ");
-                    try text.writeEscaped(w, name);
+                    try text.writeEscaped(w, variable);
                 }
                 try w.print(" for '{s}': expected {s}", .{ d.option, d.expected });
             },
             .missing_option => {
                 try w.print("missing option '{s}'", .{d.option});
-                if (d.env) |name| try w.print(" (or set {s})", .{name});
+                if (d.env) |variable| try w.print(" (or set {s})", .{variable});
             },
             .missing_argument => try w.print("missing argument {s}", .{d.option}),
             .missing_command => try w.print("missing command: expected {s}", .{d.expected}),
             .conflict => try w.print("'{s}' cannot be used with '{s}'", .{ d.option, d.other }),
             .required_by => {
                 try w.print("'{s}' needs '{s}'", .{ d.other, d.option });
-                if (d.env) |name| try w.print(" (or set {s})", .{name});
+                if (d.env) |variable| try w.print(" (or set {s})", .{variable});
             },
             .missing_one => try w.print("missing one of {s}", .{d.expected}),
+            .refused => try text.writeEscaped(w, d.message),
         }
         if (d.suggestion) |s| try w.print("; did you mean '{s}'?", .{s});
     }
@@ -109,10 +119,10 @@ pub const Diagnostic = struct {
         try d.writeMessage(w);
         try w.writeByte('\n');
         const p = d.page orelse return;
-        try p.writeUsage(w, d.program, width);
+        try p.writeUsage(w, d.name(), width);
         if (p.help_flag) |flag| {
             try w.writeAll("Try '");
-            try p.writeName(w, d.program);
+            try p.writeName(w, d.name());
             try w.print(" --{s}' for more information.\n", .{flag});
         }
     }

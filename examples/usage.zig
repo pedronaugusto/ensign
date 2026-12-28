@@ -78,9 +78,15 @@ pub fn main(init: std.process.Init) !void {
     // Help, the version and mistakes are answered here, and the program exits.
     const cli = ensign.parseOrExit(Cli, init);
     switch (cli.command) {
-        .build => |b| try out.print("verbose={d} color={t} jobs={d} timeout={f} target={s} files={d}\n", .{
-            cli.verbose, cli.color, if (b.jobs) |jobs| jobs.raw() else 0, b.timeout, b.target orelse "native", b.files.len,
-        }),
+        .build => |b| {
+            // A mistake only the program can see is told in the parser's words.
+            for (b.files) |file| if (std.mem.endsWith(u8, file, "/")) {
+                ensign.exitWith(init, ensign.mistake(Cli, &cli, Build, .{ .invalid = .{ .field = .files, .value = file, .expected = "a file, not a directory" } }));
+            };
+            try out.print("verbose={d} color={t} jobs={d} timeout={f} target={s} files={d}\n", .{
+                cli.verbose, cli.color, if (b.jobs) |jobs| jobs.raw() else 0, b.timeout, b.target orelse "native", b.files.len,
+            });
+        },
         .completions => |c| try ensign.writeCompletion(Cli, c.shell, out, "usage"),
         .man => |m| try manual(out, m.command),
     }

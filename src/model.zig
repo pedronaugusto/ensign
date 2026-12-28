@@ -70,7 +70,20 @@ pub const Sub = struct {
     Payload: type,
     /// Its payload is `spec.External`: it takes any name no other variant has.
     external: bool,
+
+    /// The arguments it is parsed and shown as: its payload, or for a command
+    /// that has none a struct without fields that holds its help line.
+    pub fn Arguments(comptime sub: Sub) type {
+        return if (sub.Payload == void) Bare(sub.meta.help) else sub.Payload;
+    }
 };
+
+/// The arguments of a subcommand that has none: only its help line.
+fn Bare(comptime about: []const u8) type {
+    return struct {
+        pub const spec: @import("spec.zig").Spec(@This()) = .{ .about = about };
+    };
+}
 
 /// A command's subcommands: the field holding them and its variants.
 pub const Subs = struct {
@@ -79,6 +92,12 @@ pub const Subs = struct {
     /// The field is `?Union`: no subcommand is allowed.
     optional: bool,
     list: []const Sub,
+
+    /// The variant whose tag is `tag`.
+    pub fn tagged(comptime c: Subs, comptime tag: []const u8) Sub {
+        for (c.list) |sub| if (std.mem.eql(u8, sub.tag, tag)) return sub;
+        unreachable; // unreachable: every variant of the union is in the list
+    }
 
     /// The variant that takes names no other has, if one does.
     pub fn external(comptime c: Subs) ?Sub {
