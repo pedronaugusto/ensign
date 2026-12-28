@@ -270,6 +270,16 @@ dropped. A subcommand's own options follow its name. An option with
 command that declares it. `help_command = .{}` adds the subcommand `help`:
 `tool help remote add` prints what `tool remote add --help` does.
 
+Arguments may come from a file where the declaration bounds them,
+`.argument_files = .{ .max_bytes = 1 << 20, .max_depth = 4 }`: `@path`, where an
+option, a command or a positional stands, is replaced by the lines of the file,
+one argument a line, as it is, with no quotes and no comments. An option's
+value, what follows `--` and what is passed on as given are never read so. The
+bytes are counted over all the files of a command line, and a file may name
+another as deep as `max_depth`. The arguments borrow what is read, so `parse`
+is given an arena and an `io` there; `parseOrExit` does both. Without the
+declaration a leading `@` means nothing.
+
 An option with `env` reads that variable when the command line does not give
 it: the command line wins over the environment, and the environment over the
 default. An empty variable counts as unset. Options in a `conflicts` group may
@@ -413,7 +423,7 @@ UTF-8 as `\xNN`.
 
 | Call | Does |
 |---|---|
-| `Spec(T)` | The declaration type: `name`, `version`, `about`, `description`, `options`, `commands`, `conflicts`, `requires`, `required_groups`, `implies`, `bare`, `groups`, `examples`, `sections`, `help_command`, a subcommand that prints help, and the `help` and `version_flag` flags, null to leave them to the program |
+| `Spec(T)` | The declaration type: `name`, `version`, `about`, `description`, `options`, `commands`, `conflicts`, `requires`, `required_groups`, `implies`, `bare`, `groups`, `examples`, `sections`, `argument_files`, `help_command`, a subcommand that prints help, and the `help` and `version_flag` flags, null to leave them to the program |
 | `Option` | A field's `help`, `short`, `long`, `aliases`, `hidden_aliases`, `value_name`, `values`, `env`, `positional`, `count`, `global`, `hidden`, `negatable`, `delimiter`, `hint`, `complete`, `section` and `raw` |
 | `Command` | A subcommand's `help`, `name`, `aliases`, `hidden_aliases`, `hidden` and `section` |
 | `External` | The payload of a subcommand that takes any other name: the `name` given and its `args` |
@@ -421,10 +431,10 @@ UTF-8 as `\xNN`.
 | `parseOrExitWith(T, init, options)` | As `parseOrExit`, with `Options(T)` |
 | `parseArgs(T, arena, args, options)` | Parses a `std.process.Args`; decoded arguments and lists live in `arena` |
 | `parse(T, gpa, args, options)` | Parses a slice of arguments after the program's name; lists are allocated with `gpa` |
-| `Options(T)` | The program's `name` for messages, the `environ` map, and the `diagnostic` and the `origins` to fill |
+| `Options(T)` | The program's `name` for messages, the `environ` map, the `io` that `argument_files` are read with, and the `diagnostic` and the `origins` to fill |
 | `Origins(T)`, `Origin` | A struct shaped as `T` that says of each field what gave it: `command_line`, `environment`, `implied` or `default` |
 | `Outcome(T)` | `.parsed`, or `.help` and `.version`, which `write` themselves, or `.complete`, a completion script's request |
-| `Error` | `UnknownOption`, `UnknownCommand`, `UnexpectedArgument`, `MissingValue`, `UnexpectedValue`, `InvalidValue`, `MissingOption` (a required option, one a given option requires, or none of a required group), `MissingArgument`, `MissingCommand`, `Conflict`, `OutOfMemory` |
+| `Error` | `UnknownOption`, `UnknownCommand`, `UnexpectedArgument`, `MissingValue`, `UnexpectedValue`, `InvalidValue`, `MissingOption` (a required option, one a given option requires, or none of a required group), `MissingArgument`, `MissingCommand`, `Conflict`, `ArgumentFile` (a file of arguments that cannot be read or passes its bounds), `Canceled` (while one was read), `OutOfMemory` |
 | `Diagnostic` | What went wrong: `writeMessage` writes one line, `write` adds the usage and where help is |
 | `mistake(T, value, C, Mistake(C))` | The diagnostic of a mistake the program found in the arguments of the command `C`: an `invalid` value, a `missing` field, one that `needs` another, a `conflict`, or `other` words |
 | `exitWith(init, diagnostic)` | Prints a diagnostic as `parseOrExit` does, and exits with status 2 |
@@ -444,7 +454,8 @@ UTF-8 as `\xNN`.
 
 - No abbreviated long options: `--verb` is not `--verbose`, and is answered
   with a suggestion.
-- No reading of configuration files; the environment is the one fallback.
+- No reading of configuration files; the environment is the one fallback, and
+  `Origins` says where a program's own may stand in.
 - No files written: `writeManPage` and `writeCompletion` write text, and the
   program decides where it goes.
 

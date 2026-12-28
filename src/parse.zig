@@ -11,6 +11,7 @@ const value = @import("value.zig");
 const help = @import("help.zig");
 const outline = @import("outline.zig");
 const origin = @import("origin.zig");
+const files = @import("files.zig");
 const lookup = @import("lookup.zig");
 const diagnostic = @import("diagnostic.zig");
 const completer = @import("completer.zig");
@@ -19,7 +20,7 @@ const Writer = std.Io.Writer;
 const Diagnostic = diagnostic.Diagnostic;
 const Page = diagnostic.Page;
 
-/// What parsing can fail with. Each error but `OutOfMemory` fills the
+/// What parsing can fail with. Each error but `OutOfMemory` and `Canceled` fills the
 /// `Diagnostic` when one is given.
 pub const Error = error{
     /// An option no command in reach declares.
@@ -45,6 +46,11 @@ pub const Error = error{
     /// Two options of one conflict group were given on the command line, or
     /// two of a required group that takes exactly one were given at all.
     Conflict,
+    /// A file named by `@path` could not be read, or passes the bounds of
+    /// `argument_files`.
+    ArgumentFile,
+    /// Reading such a file was canceled.
+    Canceled,
     OutOfMemory,
 };
 
@@ -60,6 +66,9 @@ pub fn Options(comptime T: type) type {
         name: ?[]const u8 = null,
         /// Where options with `env` look when the command line does not give them.
         environ: ?*const std.process.Environ.Map = null,
+        /// What the files `argument_files` allows are read with; without it
+        /// they are refused.
+        io: ?std.Io = null,
         /// Filled when parsing fails.
         diagnostic: ?*Diagnostic = null,
         /// Filled when the arguments parse: what gave each field its value.
@@ -123,9 +132,17 @@ pub fn parseFrom(comptime T: type, gpa: Allocator, cursor: anytype, options: Opt
         .diagnostic = options.diagnostic,
         .program = options.name orelse s.name orelse "program",
     };
+    if (comptime s.argument_files) |bounds| {
+        var reader: files.Cursor(@TypeOf(cursor), bounds) = .{ .inner = cursor, .gpa = gpa, .io = options.io };
+        return parseRoot(T, &st, &reader, options.origins);
+    }
+    return parseRoot(T, &st, cursor, options.origins);
+}
+
+fn parseRoot(comptime T: type, st: *State, cursor: anytype, origins: ?*origin.Origins(T)) Error!Outcome(T) {
     var out: T = defaults(T);
-    var root: Frame(&.{T}, &.{}, void) = .{ .out = &out, .parent = {}, .origins = options.origins };
-    root.run(&st, cursor) catch |err| switch (err) {
+    var root: Frame(&.{T}, &.{}, void) = .{ .out = &out, .parent = {}, .origins = origins };
+    root.run(st, cursor) catch |err| switch (err) {
         error.HelpRequested => return .{ .help = .{ .page = st.page.?, .program = st.program } },
         error.VersionRequested => return .{ .version = .{ .program = st.program, .version = st.version } },
         else => |e| return e,
@@ -247,6 +264,11 @@ fn freeList(comptime o: model.Opt, gpa: Allocator, list: o.Field) void {
     gpa.free(list);
 }
 
+/// Whether `C`, a pointer to a cursor, reads files of arguments.
+fn reads(comptime C: type) bool {
+    return @hasDecl(@typeInfo(C).pointer.child, "include");
+}
+
 /// A command with its arguments struct `C`, the last of `chain`, below the
 /// frames of `Parent`.
 fn Frame(comptime chain: []const type, comptime names: []const []const u8, comptime Parent: type) type {
@@ -275,6 +297,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
 
         comptime {
             for (chain[0 .. chain.len - 1]) |Above| model.checkBelow(model.info(Above), info);
+            if (chain.len != 1 and s.argument_files != null) @compileError("ensign: " ++ @typeName(C) ++ ": .argument_files is the whole command line's; declare it at the root");
         }
 
         const Lists = blk: {
@@ -379,6 +402,8 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             while (cursor.next()) |arg| {
                 if (only_positionals) {
                     try self.positionalArg(st, cursor, arg);
+                } else if ((comptime reads(@TypeOf(cursor))) and arg.len > 1 and arg[0] == '@') {
+                    try include(st, cursor, arg);
                 } else if (std.mem.eql(u8, arg, "--")) {
                     only_positionals = true;
                 } else if (std.mem.startsWith(u8, arg, "--")) {
@@ -394,6 +419,14 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 }
             }
             return self.finish(st);
+        }
+
+        /// Puts the arguments of the file `arg` names, `@path`, in its place.
+        fn include(st: *State, cursor: anytype, arg: []const u8) Error!void {
+            cursor.include(arg[1..]) catch |err| switch (err) {
+                error.ArgumentFile => return st.fail(error.ArgumentFile, .{ .problem = .argument_file, .argument = arg, .expected = cursor.reason }),
+                else => |e| return e,
+            };
         }
 
         fn negativeNumber(arg: []const u8) bool {

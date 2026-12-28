@@ -13,6 +13,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ensign.writeHelp` takes `ensign.HelpOptions` in place of a name and a width, writes the help of any command, and fails with `ensign.HelpError`: write `ensign.writeHelp(T, w, .{ .name = name, .style = .{ .width = width } })` for `ensign.writeHelp(T, w, name, width)`.
 - `ensign.Diagnostic.page` and `ensign.Help.page` point at a page whose `writeUsage` and `writeHelp` take an `ensign.Style` in place of a width.
 - `ensign.Options` is a function of the arguments' type: write `ensign.Options(T)` where the type is named; literals passed to `ensign.parse` and `ensign.parseArgs` stay as they are.
+- `ensign.Error` and `ensign.ArgsError` have two new members, `ArgumentFile` and `Canceled`, and `ensign.Problem` has `argument_file`: a `switch` over them without `else` needs the new prongs.
 
 ### Added
 
@@ -26,6 +27,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An option whose field is an array, `[N]T`, takes N values at once, `--at 3 4`, and with a `delimiter` takes them in one argument, `--size=80x24`.
 - `ensign.Spec(T).requires` takes `when`: the rule holds only while the options named there have those values, `--mode=remote` needs `--url`. Help shows what an option conflicts with.
 - `ensign.Origins`, `ensign.Origin` and `ensign.parseOrExitWith`: what gave each field its value, the command line, the environment, an option that implies it or its default, in a struct of the same fields.
+- `ensign.Spec(T).argument_files` and `ensign.ArgumentFiles`: `@path` is replaced by the lines of that file, one argument a line, within the bytes and the depth the declaration states. `ensign.Options(T).io` reads them.
 
 ### Changed
 

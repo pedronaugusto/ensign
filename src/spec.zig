@@ -104,6 +104,15 @@ pub const Group = struct {
     help: []const u8 = "",
 };
 
+/// The bounds of the files a command line may take arguments from. Neither has
+/// a default: how much to read is the program's to say.
+pub const ArgumentFiles = struct {
+    /// The most bytes all the files of one command line hold together.
+    max_bytes: usize,
+    /// How deep a file may name another: 1 lets only the command line name them.
+    max_depth: usize,
+};
+
 /// The payload of a subcommand that takes any name no other subcommand has,
 /// with every argument after the name as it is: commands the program finds at
 /// run time, as git's and cargo's external commands are. Its `Command.name`
@@ -191,6 +200,14 @@ pub fn Spec(comptime T: type) type {
         /// reach. `.help_command = .{}` calls it `help`. Null, there is none,
         /// and the name is the program's to give.
         help_command: ?Command = null,
+        /// At the root: `@path` where an option, a command or a positional
+        /// stands is replaced by the lines of that file, one argument a line,
+        /// with no quotes and no comments. An option's value, an argument
+        /// after `--` and one passed on as given are never read so. The
+        /// arguments borrow what is read, which `free` does not release: give
+        /// `parse` an arena, as `parseOrExit` and `parseArgs` do. Null, a
+        /// leading `@` means nothing.
+        argument_files: ?ArgumentFiles = null,
         /// The version flag, when `version` is set; null leaves it to the program.
         version_flag: ?Flag = .{ .long = "version", .short = 'V' },
     };

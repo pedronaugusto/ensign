@@ -88,6 +88,11 @@ const functions =
     \\            continue
     \\        fi
     \\        if (( done )); then (( count++ )); continue; fi
+    \\        # A file of arguments, where the program reads them: what it holds is not known here.
+    \\        if [[ $word == @?* ]]; then
+    \\            _ensign_<id>_kind "${ensign_path}:@"
+    \\            [[ -n $REPLY ]] && continue
+    \\        fi
     \\        case "$word" in
     \\            --) done=1 ;;
     \\            --*)
@@ -135,6 +140,12 @@ const functions =
     \\        # The value of an option that takes one only attached has a key of its own.
     \\        _ensign_<id>_kind "${ensign_path}:$opt="
     \\        [[ -n $REPLY ]] && opt="$opt="
+    \\    elif (( ! done )) && [[ $cur == @* ]]; then
+    \\        _ensign_<id>_kind "${ensign_path}:@"
+    \\        if [[ -n $REPLY ]]; then
+    \\            opt=@
+    \\            compset -P @
+    \\        fi
     \\    fi
     \\    if [[ -n $opt ]]; then _ensign_<id>_complete "${ensign_path}:$opt"; return; fi
     \\    if (( ! done )) && [[ $cur == -* ]]; then

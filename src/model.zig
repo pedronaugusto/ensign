@@ -491,6 +491,9 @@ fn validate(comptime i: Info) void {
     for (i.options) |o| {
         if (o.bare and o.optional and i.bareValue(o) == null) @compileError("ensign: " ++ where ++ ": --" ++ o.long ++ " given without a value holds null, which is what it holds when it is not given; name a value");
     }
+    if (s.argument_files) |bounds| {
+        if (bounds.max_bytes == 0 or bounds.max_depth == 0) @compileError("ensign: " ++ where ++ ": .argument_files that hold nothing are none; give .max_bytes and .max_depth at least 1, or leave it out");
+    }
     if (i.helpCommand() != null and i.commands == null) @compileError("ensign: " ++ where ++ ": .help_command prints the help of subcommands, and there are none");
     if (i.commands) |c| {
         var names: []const []const u8 = &.{};

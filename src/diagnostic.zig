@@ -38,6 +38,8 @@ pub const Problem = enum {
     required_by,
     /// None of a required group's options was given.
     missing_one,
+    /// A file of arguments could not be read.
+    argument_file,
     /// The program refused what parsed, for a reason of its own.
     refused,
 };
@@ -52,14 +54,16 @@ pub const Diagnostic = struct {
     /// The program's name in the message; "program" is written when empty.
     program: []const u8 = "",
     /// What the command line held that the command does not take: the unknown
-    /// option or command, or the unexpected argument.
+    /// option or command, or the unexpected argument; or the `@path` of a file
+    /// of arguments.
     argument: []const u8 = "",
     /// The option or positional, as help spells it: `--jobs`, `<FILE>`; the
     /// option as it was written where it was given a value it does not take.
     option: []const u8 = "",
     /// The value that did not parse.
     value: []const u8 = "",
-    /// What the value had to be, or the commands there are.
+    /// What the value had to be, or the commands there are, or why a file of
+    /// arguments could not be read.
     expected: []const u8 = "",
     /// The closest known name to an unknown one.
     suggestion: ?[]const u8 = null,
@@ -116,6 +120,10 @@ pub const Diagnostic = struct {
                 if (d.env) |variable| try w.print(" (or set {s})", .{variable});
             },
             .missing_one => try w.print("missing one of {s}", .{d.expected}),
+            .argument_file => {
+                try quoted(w, "cannot read arguments from ", d.argument);
+                try w.print(": {s}", .{d.expected});
+            },
             .refused => try text.writeEscaped(w, d.message),
         }
         if (d.suggestion) |s| try w.print("; did you mean '{s}'?", .{s});

@@ -21,7 +21,8 @@ pub const RenderError = error{
 /// The arguments, after the program's name, that parse to `v`: each option
 /// whose value is not its default as `--long=value`, flags as `--long` or
 /// `--no-long` (`--long=false` where the flag has no negation), then the
-/// subcommand, or the positionals after `--` when one starts with `-`. An
+/// subcommand, or the positionals after `--` when one starts with `-`, or with
+/// `@` where that names a file of arguments. An
 /// option the declaration's relations need is written even at its default,
 /// and so is one that reads a variable, which the child process may inherit;
 /// a null, an empty list or a count at its default has no spelling, and is
@@ -29,11 +30,11 @@ pub const RenderError = error{
 /// only when joined to an option's name.
 pub fn render(comptime T: type, arena: Allocator, v: T) RenderError![]const []const u8 {
     var out: std.ArrayList([]const u8) = .empty;
-    try command(T, arena, &out, v);
+    try command(T, arena, &out, v, model.declared(T).argument_files != null);
     return out.toOwnedSlice(arena);
 }
 
-fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), v: T) RenderError!void {
+fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), v: T, comptime files: bool) RenderError!void {
     const i = comptime model.info(T);
     var written: [i.options.len]bool = @splat(false);
     inline for (i.options, 0..) |o, n| {
@@ -61,11 +62,11 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
             try out.appendSlice(arena, field);
         } else if (p.kind == .list) {
             for (field) |item| {
-                try positional(p, arena, out, item, &dashed);
+                try positional(p, arena, out, item, &dashed, files);
             }
         } else if (p.optional) {
-            if (field) |item| try positional(p, arena, out, item, &dashed);
-        } else try positional(p, arena, out, field, &dashed);
+            if (field) |item| try positional(p, arena, out, item, &dashed, files);
+        } else try positional(p, arena, out, field, &dashed, files);
     }
     const commands = comptime i.commands;
     if (commands) |c| {
@@ -74,8 +75,8 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
             inline else => |payload, tag| {
                 const sub = comptime c.tagged(@tagName(tag));
                 if (@TypeOf(payload) == spec.External) {
-                    // The name must read back as this variant: no other subcommand's, and no option.
-                    if (payload.name.len == 0 or payload.name[0] == '-') return error.Unrepresentable;
+                    // The name must read back as this variant: no other subcommand's, no option, no file of arguments.
+                    if (payload.name.len == 0 or payload.name[0] == '-' or (files and payload.name.len > 1 and payload.name[0] == '@')) return error.Unrepresentable;
                     inline for (c.list) |other| if (!other.external) inline for (.{other.name} ++ other.aliases) |name| {
                         if (std.mem.eql(u8, name, payload.name)) return error.Unrepresentable;
                     };
@@ -86,7 +87,7 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
                     try out.appendSlice(arena, payload.args);
                 } else {
                     try out.append(arena, sub.name);
-                    if (@TypeOf(payload) != void) try command(@TypeOf(payload), arena, out, payload);
+                    if (@TypeOf(payload) != void) try command(@TypeOf(payload), arena, out, payload, files);
                 }
             },
         }
@@ -313,9 +314,9 @@ fn joined(comptime o: model.Opt, arena: Allocator, item: o.Value) RenderError![]
     return std.mem.concat(arena, u8, &.{ "--" ++ o.long ++ "=", try textOf(o, arena, item) });
 }
 
-fn positional(comptime p: model.Opt, arena: Allocator, out: *std.ArrayList([]const u8), item: p.Value, dashed: *bool) RenderError!void {
+fn positional(comptime p: model.Opt, arena: Allocator, out: *std.ArrayList([]const u8), item: p.Value, dashed: *bool, comptime files: bool) RenderError!void {
     const bytes = try textOf(p, arena, item);
-    if (!dashed.* and bytes.len > 1 and bytes[0] == '-') {
+    if (!dashed.* and bytes.len > 1 and (bytes[0] == '-' or (files and bytes[0] == '@'))) {
         try out.append(arena, "--");
         dashed.* = true;
     }

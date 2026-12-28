@@ -83,9 +83,11 @@ pub fn parseOrExitWith(comptime T: type, init: std.process.Init, options: parser
     var diagnostic: Diagnostic = .{};
     var with = options;
     if (with.environ == null) with.environ = init.environ_map;
+    if (with.io == null) with.io = init.io;
     if (with.diagnostic == null) with.diagnostic = &diagnostic;
     const outcome = parseArgs(T, init.arena.allocator(), init.minimal.args, with) catch |err| switch (err) {
         error.OutOfMemory => std.process.fatal("out of memory reading the command line", .{}),
+        error.Canceled => std.process.exit(1),
         else => exitWith(init, with.diagnostic.?.*),
     };
     switch (outcome) {

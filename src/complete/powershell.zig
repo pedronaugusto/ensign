@@ -38,6 +38,8 @@ const completer =
     \\        $word = $words[$i]
     \\        if ($pending) { $left--; if ($left -le 0) { $pending = '' }; continue }
     \\        if ($done) { $count++; continue }
+    \\        # A file of arguments, where the program reads them: what it holds is not known here.
+    \\        if ($word -match '^[''"]?@.' -and (Get-EnsignKind "${path}:@")) { continue }
     \\        if ($word -ceq '--') { $done = $true }
     \\        elseif ($word.StartsWith('--')) {
     \\            $equals = $word.IndexOf('=')
@@ -87,6 +89,11 @@ const completer =
     \\        $cur = $cur.Substring($prefix.Length)
     \\        # The value of an option that takes one only attached has a key of its own.
     \\        if (Get-EnsignKind "${key}=") { $key = "${key}=" }
+    \\    }
+    \\    elseif (-not $done -and $cur.StartsWith('@') -and (Get-EnsignKind "${path}:@")) {
+    \\        $prefix = '@'
+    \\        $key = "${path}:@"
+    \\        $cur = $cur.Substring(1)
     \\    }
     \\    $results = [System.Collections.Generic.List[System.Management.Automation.CompletionResult]]::new()
     \\    function Add-EnsignResult([string]$text, [string]$type, [string]$tip) {
@@ -161,6 +168,7 @@ fn lookups(nodes: []const Node, w: *Writer) Writer.Error!void {
         };
         if (node.numbers) try w.print("            '{s}:-#' {{ return '{s}' }}\n", .{ node.path, tree.number });
         if (node.raw) |index| try w.print("            '{s}:raw' {{ return '{d}' }}\n", .{ node.path, index });
+        if (node.files) try w.print("            '{s}:{s}' {{ return 'file' }}\n", .{ node.path, tree.file_key });
         if (node.external) try w.print("            '{s}:external' {{ return '{s}' }}\n", .{ node.path, tree.external_name });
         for (node.positionals, 0..) |p, n| {
             if (p.list) continue;

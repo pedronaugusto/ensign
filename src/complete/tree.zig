@@ -79,15 +79,18 @@ pub const Node = struct {
     /// A name no subcommand has is a command found at run time, and what
     /// follows it is as given. The scripts look it up as `path:external`.
     external: bool = false,
+    /// `@path` there stands for the arguments of a file. The scripts look it
+    /// up as `path:@`, a file.
+    files: bool = false,
 };
 
 /// Every command of `T`'s tree, the root first.
 pub fn nodes(comptime T: type) []const Node {
     @setEvalBranchQuota(text.branch_quota);
-    return walk(T, "", &.{});
+    return walk(T, "", &.{}, model.declared(T).argument_files != null);
 }
 
-fn walk(comptime T: type, comptime path: []const u8, comptime inherited: []const Entry) []const Node {
+fn walk(comptime T: type, comptime path: []const u8, comptime inherited: []const Entry, comptime files: bool) []const Node {
     const i = model.info(T);
     var entries: []const Entry = &.{};
     var globals: []const Entry = inherited;
@@ -123,9 +126,9 @@ fn walk(comptime T: type, comptime path: []const u8, comptime inherited: []const
         const child = if (path.len == 0) sub.name else path ++ " " ++ sub.name;
         subs = subs ++ .{commandAt(sub, child)};
         below = below ++ if (sub.Payload == void)
-            .{Node{ .path = child, .entries = globals ++ helpOnly(), .subs = &.{}, .positionals = &.{}, .numbers = false }}
+            .{Node{ .path = child, .entries = globals ++ helpOnly(), .subs = &.{}, .positionals = &.{}, .numbers = false, .files = files }}
         else
-            walk(sub.Payload, child, globals);
+            walk(sub.Payload, child, globals, files);
     };
     if (i.helpCommand()) |h| {
         const child = if (path.len == 0) h.name else path ++ " " ++ h.name;
@@ -146,6 +149,7 @@ fn walk(comptime T: type, comptime path: []const u8, comptime inherited: []const
         .numbers = positionals.len != 0 and !digitShort(i, inherited),
         .raw = raw,
         .external = external,
+        .files = files,
     }} ++ below;
 }
 
@@ -303,6 +307,9 @@ pub fn writeIdentifier(w: *std.Io.Writer, name: []const u8) std.Io.Writer.Error!
 
 /// What the scripts name the kind of `path:-#` where `Node.numbers` holds.
 pub const number = "number";
+
+/// What names a file of arguments, before its path, in the scripts' keys.
+pub const file_key = "@";
 
 /// What the scripts name the kind of `path:external` where `Node.external` holds.
 pub const external_name = "external";

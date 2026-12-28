@@ -160,6 +160,15 @@ fn rows(comptime chain: []const type) []const Row {
     const s = info.specOf();
     if (s.help) |f| out = out ++ .{flagRow(f, "Print help")};
     if (info.version()) |f| out = out ++ .{flagRow(f, "Print the version")};
+    if (model.declared(chain[0]).argument_files != null) {
+        const at_root = chain.len == 1;
+        out = out ++ .{Row{
+            .kind = if (at_root) .option else .global,
+            .heading = if (at_root) "Options" else "Global options",
+            .term = &.{ .{ .mark = .name, .bytes = "@" }, .{ .mark = .value, .bytes = "<FILE>" } },
+            .description = "Read arguments from a file, one a line",
+        }};
+    }
     for (chain[0 .. chain.len - 1]) |Above| {
         const above = model.info(Above);
         for (above.globals()) |g| {
@@ -410,7 +419,7 @@ fn one(comptime V: type, comptime v: V) []const u8 {
 pub fn usageWords(comptime i: model.Info) []const []const u8 {
     @setEvalBranchQuota(text.branch_quota);
     var words: []const []const u8 = &.{};
-    var optional = model.builtins(i).len != 0;
+    var optional = model.builtins(i).len != 0 or i.specOf().argument_files != null;
     for (i.options) |o| {
         if (o.meta.hidden) continue;
         if (o.required) {

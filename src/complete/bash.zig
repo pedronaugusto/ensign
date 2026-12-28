@@ -141,6 +141,11 @@ const functions =
     \\            continue
     \\        fi
     \\        if [ $done = 1 ]; then count=$((count + 1)); continue; fi
+    \\        # A file of arguments, where the program reads them: what it holds is not known here.
+    \\        if [[ "$word" == @?* ]]; then
+    \\            _ensign_<id>_kind "$path:@"
+    \\            if [ -n "$REPLY" ]; then continue; fi
+    \\        fi
     \\        case "$word" in
     \\            --) done=1 ;;
     \\            --*)
@@ -187,6 +192,9 @@ const functions =
     \\        # The value of an option that takes one only attached has a key of its own.
     \\        _ensign_<id>_kind "$path:$lead"
     \\        if [ -n "$REPLY" ]; then opt="$lead"; fi
+    \\    elif [ $done = 0 ] && [[ "$cur" == @* ]]; then
+    \\        _ensign_<id>_kind "$path:@"
+    \\        if [ -n "$REPLY" ]; then opt=@; lead=@; fi
     \\    fi
     \\    value=${cur#"$lead"}
     \\    if [ -n "$opt" ]; then _ensign_<id>_complete "$path:$opt"; return 0; fi
@@ -234,6 +242,7 @@ pub fn lookups(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!v
         if (node.numbers) try w.print("        '{s}:-#') REPLY={s} ;;\n", .{ node.path, tree.number });
         if (node.raw) |index| try w.print("        '{s}:raw') REPLY={d} ;;\n", .{ node.path, index });
         if (node.external) try w.print("        '{s}:external') REPLY={s} ;;\n", .{ node.path, tree.external_name });
+        if (node.files) try w.print("        '{s}:{s}') REPLY=file ;;\n", .{ node.path, tree.file_key });
         for (node.positionals, 0..) |p, n| {
             try positional(w, node.path, p, n);
             try w.print(") REPLY={s} ;;\n", .{tree.kindName(p.kind)});

@@ -11,6 +11,7 @@ const process = @import("process.zig");
 const rendering = @import("render.zig");
 const completer = @import("completer.zig");
 const man = @import("man.zig");
+const files = @import("files.zig");
 const origin = @import("origin.zig");
 const mistakes = @import("mistake.zig");
 
@@ -20,6 +21,7 @@ pub const Command = spec.Command;
 pub const Example = spec.Example;
 pub const Section = spec.Section;
 pub const Group = spec.Group;
+pub const ArgumentFiles = spec.ArgumentFiles;
 pub const Flag = spec.Flag;
 pub const Hint = spec.Hint;
 pub const External = spec.External;
@@ -88,4 +90,5 @@ test {
     _ = man;
     _ = mistakes;
     _ = origin;
+    _ = files;
 }

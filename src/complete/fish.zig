@@ -13,9 +13,14 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
     try kinds(nodes, w, name);
     try bash.writeAll(w, functions, name);
     for (nodes) |node| try lines(node, w, name);
+    if (nodes[0].files) try bash.writeAll(w, argument_files, name);
     // No files there, but where a positional asks for them.
     try w.print("complete -c {s} -n '", .{name});
     try bash.writeAll(w, "__ensign_<id>_done' -f\n", name);
+    if (nodes[0].files) {
+        try w.print("complete -c {s} -n '", .{name});
+        try bash.writeAll(w, "__ensign_<id>_names_file' -f -a '(__ensign_<id>_files)'\n", name);
+    }
     // The value of an option the line ends on, whichever spelling it was given.
     const pending = [_][2][]const u8{
         .{ "values", "-f -a '(__ensign_<id>_pending_values)'" },
@@ -30,6 +35,20 @@ pub fn write(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!voi
         try bash.writeAll(w, "__ensign_<id>_pending " ++ p[0] ++ "' " ++ p[1] ++ "\n", name);
     }
 }
+
+/// Completes `@path`, where the program reads arguments from files.
+const argument_files =
+    \\function __ensign_<id>_names_file
+    \\    set -l state (__ensign_<id>_state)
+    \\    test "x$state[2]" = xnone -a "x$state[4]" = x0; or return 1
+    \\    set -l files (__ensign_<id>_kind "$state[3]:@")
+    \\    test -n "$files"; and string match -q -- '@*' (commandline -ct)
+    \\end
+    \\function __ensign_<id>_files
+    \\    __fish_complete_path (string sub -s 2 -- (commandline -ct)) | string replace -r -- '^' '@'
+    \\end
+    \\
+;
 
 /// The functions the `complete` lines call: the walk of the line, and what each condition
 /// asks of it; `<id>` as `bash.writeAll` reads it.
@@ -63,6 +82,11 @@ const functions =
     \\        if test $done = 1
     \\            set count (math $count + 1)
     \\            continue
+    \\        end
+    \\        # A file of arguments, where the program reads them: what it holds is not known here.
+    \\        if string match -qr -- '^@.' $word
+    \\            set -l files (__ensign_<id>_kind "$path:@")
+    \\            test -n "$files"; and continue
     \\        end
     \\        switch $word
     \\            case --
@@ -188,6 +212,7 @@ fn kinds(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!void {
     for (nodes) |node| {
         if (node.numbers) try w.print("        case '{s}:-#'\n            echo {s}\n", .{ node.path, tree.number });
         if (node.raw) |index| try w.print("        case '{s}:raw'\n            echo {d}\n", .{ node.path, index });
+        if (node.files) try w.print("        case '{s}:{s}'\n            echo file\n", .{ node.path, tree.file_key });
         if (node.external) try w.print("        case '{s}:external'\n            echo {s}\n", .{ node.path, tree.external_name });
     }
     for (nodes) |node| for (node.entries) |e| {
