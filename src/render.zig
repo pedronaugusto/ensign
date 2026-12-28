@@ -225,6 +225,7 @@ fn forced(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u
             const one = if (o.optional) field orelse return error.Unrepresentable else field;
             try out.append(arena, try joined(o, arena, one));
         },
+        .several => try several(o, arena, out, if (o.optional) field orelse return error.Unrepresentable else field),
         .list => {
             if (field.len == 0) return error.Unrepresentable;
             for (field) |item| {
@@ -264,6 +265,10 @@ fn option(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u
             const one = if (o.optional) field orelse return error.Unrepresentable else field;
             try out.append(arena, try joined(o, arena, one));
         },
+        .several => {
+            if (!o.required and equal(o.Field, field, d.?)) return;
+            try several(o, arena, out, if (o.optional) field orelse return error.Unrepresentable else field);
+        },
         .list => {
             if (!o.required and equal(o.Field, field, d.?)) return;
             if (field.len == 0) return error.Unrepresentable;
@@ -272,6 +277,23 @@ fn option(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u
             }
         },
     }
+}
+
+/// Writes the values of an array option: `--long=a,b` with a delimiter, else
+/// `--long=a` and an argument for each of the others, which the parser takes
+/// as they are.
+fn several(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u8), all: [o.count]o.Value) RenderError!void {
+    if (o.meta.delimiter) |d| {
+        var line: std.ArrayList(u8) = .empty;
+        try line.appendSlice(arena, "--" ++ o.long ++ "=");
+        for (all, 0..) |v, n| {
+            if (n != 0) try line.append(arena, d);
+            try line.appendSlice(arena, try textOf(o, arena, v));
+        }
+        return out.append(arena, try line.toOwnedSlice(arena));
+    }
+    try out.append(arena, try joined(o, arena, all[0]));
+    for (all[1..]) |v| try out.append(arena, try textOf(o, arena, v));
 }
 
 /// The text of one value of `o`. A list item's holds no delimiter: parsing
@@ -300,7 +322,7 @@ fn positional(comptime p: model.Opt, arena: Allocator, out: *std.ArrayList([]con
     try out.append(arena, bytes);
 }
 
-/// Value equality for fields: text by bytes, lists element by element,
+/// Value equality for fields: text by bytes, lists and arrays element by element,
 /// floats by bits so that NaN equals itself.
 pub fn equal(comptime F: type, a: F, b: F) bool {
     switch (@typeInfo(F)) {
@@ -312,6 +334,10 @@ pub fn equal(comptime F: type, a: F, b: F) bool {
             if (a.len != b.len) return false;
             if (ptr.child == u8) return std.mem.eql(u8, a, b);
             for (a, b) |x, y| if (!equal(ptr.child, x, y)) return false;
+            return true;
+        },
+        .array => |a_info| {
+            for (a, b) |x, y| if (!equal(a_info.child, x, y)) return false;
             return true;
         },
         .float => |f| return @as(@Int(.unsigned, f.bits), @bitCast(a)) == @as(@Int(.unsigned, f.bits), @bitCast(b)),

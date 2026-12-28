@@ -60,6 +60,12 @@ const functions =
     \\        REPLY="$REPLY$c"
     \\    done
     \\}
+    \\# Whether the words after the option `$1`, which has taken $2 of its arguments, are its values still.
+    \\_ensign_<id>_take() {
+    \\    _ensign_<id>_kind "${ensign_path}:$1#"
+    \\    (( left = ${REPLY:-1} - $2 ))
+    \\    (( left > 0 )) && pending="$1"
+    \\}
     \\# Whether a word the command $ensign_path does not read as its option begins its raw arguments, all taken as given.
     \\_ensign_<id>_raw() {
     \\    _ensign_<id>_kind "${ensign_path}:raw"
@@ -69,14 +75,18 @@ const functions =
     \\    emulate -L zsh
     \\    local cur value word ensign_path= pending= opt= REPLY
     \\    local -a ensign_items
-    \\    integer done=0 count=0 i=2 k
+    \\    integer done=0 count=0 left=0 i=2 k
     \\    _ensign_<id>_plain "${words[CURRENT]}"
     \\    cur="$REPLY"
     \\    value="$REPLY"
     \\    while (( i < CURRENT )); do
     \\        word="${(Q)words[i]}"
     \\        (( i++ ))
-    \\        if [[ -n $pending ]]; then pending=; continue; fi
+    \\        if [[ -n $pending ]]; then
+    \\            (( left-- ))
+    \\            (( left > 0 )) || pending=
+    \\            continue
+    \\        fi
     \\        if (( done )); then (( count++ )); continue; fi
     \\        case "$word" in
     \\            --) done=1 ;;
@@ -84,7 +94,9 @@ const functions =
     \\                _ensign_<id>_kind "${ensign_path}:${word%%=*}"
     \\                if [[ -z $REPLY ]]; then
     \\                    if _ensign_<id>_raw; then done=1; (( count++ )); fi
-    \\                elif [[ $REPLY != flag && $REPLY != attached && $word != *=* ]]; then pending="$word"; fi ;;
+    \\                elif [[ $REPLY != flag && $REPLY != attached ]]; then
+    \\                    if [[ $word == *=* ]]; then _ensign_<id>_take "${word%%=*}" 1; else _ensign_<id>_take "$word" 0; fi
+    \\                fi ;;
     \\            -?*)
     \\                _ensign_<id>_kind "${ensign_path}:-#"
     \\                if [[ $REPLY == number && ( $word == -[0-9]* || $word == -.[0-9]* ) ]]; then
@@ -98,7 +110,9 @@ const functions =
     \\                    if [[ -z $REPLY ]]; then
     \\                        if (( k == 2 )) && _ensign_<id>_raw; then done=1; (( count++ )); break; fi
     \\                    elif [[ $REPLY != flag ]]; then
-    \\                        if [[ $REPLY != attached ]] && (( k == ${#word} )); then pending="-${word[k]}"; fi
+    \\                        if [[ $REPLY != attached ]]; then
+    \\                            if (( k == ${#word} )); then _ensign_<id>_take "-${word[k]}" 0; else _ensign_<id>_take "-${word[k]}" 1; fi
+    \\                        fi
     \\                        break
     \\                    fi
     \\                    (( k++ ))

@@ -202,6 +202,7 @@ Each field's type says how it is read:
 | aegis's `units.Bytes` | aegis's size text, binary and decimal units spelled apart: `4096`, `64MiB`, `1.5GB` |
 | `?T` | null unless given |
 | `[]const T` | every occurrence, in order; `delimiter` also splits one argument into several values |
+| `[N]T` | N values at once, `--at 3 4`; with a `delimiter`, in one argument: `--size=80x24` |
 | a tagged union, or an optional one | its subcommands, each a struct or `void` |
 | `ensign.External`, as one subcommand's type | any name no other subcommand has, with every argument after it as given: commands found at run time, as git's and cargo's |
 | a type declaring `ensign_value` | read by the type's own `parse`, and written back by its `format`: an address, a duration of your own, a struct, enum or tagged union |
@@ -252,7 +253,9 @@ takes a value only attached, `--color=never` or `-cnever`, so the argument
 after it is never read as its value. Short flags cluster (`-abc`), and a short option that takes a value
 ends its cluster with it (`-abo out.txt`, `-aboout.txt`). A value is taken as
 it is, dashes included: `--output --` sets the output to `--`. A later value
-replaces an earlier one, and a list adds to its own. `--` ends options; `-` is
+replaces an earlier one, and a list adds to its own. An array's values follow
+each other, the first attached or not (`--at=3 4`), and `value_name = "X Y"`
+names each in help; to read them from a variable, they need a `delimiter`. `--` ends options; `-` is
 a positional. Where no short option is a digit (the help and version flags'
 among them), `-5` is a positional too. Long names are matched whole, never by a
 prefix.

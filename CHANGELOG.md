@@ -22,6 +22,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ensign.Option.values` and `ensign.Value`: help for the values of an enum, listed one a line in help and the manual page and shown beside the value by zsh, fish and PowerShell.
 - `ensign.Style` and `ensign.terminalStyle`: the width help and mistakes are wrapped to, and whether they are coloured. `ensign.parseOrExit` and `ensign.exitWith` colour headings, names and the command a mistake is in where a terminal reads escape sequences, unless `NO_COLOR` is set or `TERM` is `dumb`.
 - `ensign.Spec(T).help_command`: a subcommand that prints help, `tool help remote add` what `tool remote add --help` prints. Help lists it, and every shell completes the commands after it.
+- An option whose field is an array, `[N]T`, takes N values at once, `--at 3 4`, and with a `delimiter` takes them in one argument, `--size=80x24`.
 
 ### Changed
 

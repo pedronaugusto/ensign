@@ -40,16 +40,24 @@ const functions =
     \\    set -l index (__ensign_<id>_kind "$argv[1]:raw")
     \\    test -n "$index"; and test $argv[2] -ge "$index"
     \\end
+    \\# How many words after the option with the key $argv[1], which has taken $argv[2] of its arguments, are its values still.
+    \\function __ensign_<id>_left
+    \\    set -l takes (__ensign_<id>_kind "$argv[1]#")
+    \\    test -n "$takes"; or set takes 1
+    \\    math $takes - $argv[2]
+    \\end
     \\function __ensign_<id>_state
     \\    set -l path ''
     \\    set -l pending ''
     \\    set -l done 0
     \\    set -l count 0
+    \\    set -l left 0
     \\    set -l tokens (commandline -opc)
     \\    set -e tokens[1]
     \\    for word in $tokens
     \\        if test -n "$pending"
-    \\            set pending ''
+    \\            set left (math $left - 1)
+    \\            test $left -gt 0; or set pending ''
     \\            continue
     \\        end
     \\        if test $done = 1
@@ -60,14 +68,18 @@ const functions =
     \\            case --
     \\                set done 1
     \\            case '--*'
-    \\                set -l kind (__ensign_<id>_kind "$path:"(string replace -r '=.*' '' -- $word))
+    \\                set -l option (string replace -r '=.*' '' -- $word)
+    \\                set -l kind (__ensign_<id>_kind "$path:$option")
     \\                if test -z "$kind"
     \\                    if __ensign_<id>_raw "$path" $count
     \\                        set done 1
     \\                        set count (math $count + 1)
     \\                    end
-    \\                else if test "$kind" != flag -a "$kind" != attached; and not string match -q -- '*=*' $word
-    \\                    set pending $word
+    \\                else if test "$kind" != flag -a "$kind" != attached
+    \\                    set -l taken 0
+    \\                    string match -q -- '*=*' $word; and set taken 1
+    \\                    set left (__ensign_<id>_left "$path:$option" $taken)
+    \\                    test $left -gt 0; and set pending $option
     \\                end
     \\            case '*'
     \\                set -l number (__ensign_<id>_kind "$path:-#")
@@ -85,8 +97,12 @@ const functions =
     \\                                break
     \\                            end
     \\                        else if test "$kind" != flag
-    \\                            if test $k = $n -a "$kind" != attached
-    \\                                set pending "-"(string sub -s $k -l 1 -- $word)
+    \\                            if test "$kind" != attached
+    \\                                set -l option "-"(string sub -s $k -l 1 -- $word)
+    \\                                set -l taken 0
+    \\                                test $k = $n; or set taken 1
+    \\                                set left (__ensign_<id>_left "$path:$option" $taken)
+    \\                                test $left -gt 0; and set pending $option
     \\                            end
     \\                            break
     \\                        end
@@ -180,6 +196,10 @@ fn kinds(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!void {
         if (e.attached) {
             try case(w, node.path, e.spellings, tree.valueKey(e));
             try w.print("            echo {s}\n", .{tree.kindName(e.kind)});
+        }
+        if (e.words > 1) {
+            try case(w, node.path, e.spellings, tree.words_key);
+            try w.print("            echo {d}\n", .{e.words});
         }
     };
     try w.writeAll("    end\nend\n");

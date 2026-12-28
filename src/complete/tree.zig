@@ -38,6 +38,9 @@ pub const Entry = struct {
     /// its value. The scripts name such a spelling's kind `attached`, and the
     /// value's as that of `path:spelling=`.
     attached: bool = false,
+    /// The arguments its values take. The scripts look up more than one as
+    /// `path:spelling#`, the number.
+    words: usize = 1,
     /// What answers when `kind` is `program`.
     completer: ?completer.Completer = null,
 };
@@ -195,6 +198,7 @@ fn entry(comptime o: model.Opt) Entry {
         .help = firstLine(o.meta.help),
         .hidden = o.meta.hidden,
         .attached = o.bare,
+        .words = o.words(),
         .completer = completerOf(o),
     };
 }
@@ -307,6 +311,9 @@ pub const external_name = "external";
 pub fn valueKey(e: Entry) []const u8 {
     return if (e.attached) "=" else "";
 }
+
+/// What follows a spelling in the key of the number of its arguments.
+pub const words_key = "#";
 
 /// The kind of a spelling to the walk of the words before the cursor.
 pub fn walkName(e: Entry) []const u8 {

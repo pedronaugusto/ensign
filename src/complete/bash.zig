@@ -93,13 +93,19 @@ const functions =
     \\        REPLY="$REPLY$c"
     \\    done
     \\}
+    \\# Whether the words after the option `$1`, which has taken $2 of its arguments, are its values still.
+    \\_ensign_<id>_take() {
+    \\    _ensign_<id>_kind "$path:$1#"
+    \\    left=$((${REPLY:-1} - $2))
+    \\    if [ $left -gt 0 ]; then pending="$1"; fi
+    \\}
     \\# Whether a word the command $path does not read as its option begins its raw arguments, all taken as given.
     \\_ensign_<id>_raw() {
     \\    _ensign_<id>_kind "$path:raw"
     \\    [ -n "$REPLY" ] && [ $count -ge $REPLY ]
     \\}
     \\_ensign_<id>() {
-    \\    local IFS=$' \t\n' line="$COMP_LINE" word cur value head= lead= quote= open= cut= opt= path= pending= done=0 count=0 i=1 j=0 n=0 k REPLY
+    \\    local IFS=$' \t\n' line="$COMP_LINE" word cur value head= lead= quote= open= cut= opt= path= pending= done=0 count=0 left=0 i=1 j=0 n=0 k REPLY
     \\    local -a ensign_words
     \\    # From version 4 bash splits words at `=`, `:` and `@` too: what stands together on the line is one word.
     \\    while [ $j -le $COMP_CWORD ]; do
@@ -129,7 +135,11 @@ const functions =
     \\    while [ $i -lt $n ]; do
     \\        word="${ensign_words[i]}"
     \\        i=$((i + 1))
-    \\        if [ -n "$pending" ]; then pending=; continue; fi
+    \\        if [ -n "$pending" ]; then
+    \\            left=$((left - 1))
+    \\            if [ $left -le 0 ]; then pending=; fi
+    \\            continue
+    \\        fi
     \\        if [ $done = 1 ]; then count=$((count + 1)); continue; fi
     \\        case "$word" in
     \\            --) done=1 ;;
@@ -137,7 +147,9 @@ const functions =
     \\                _ensign_<id>_kind "$path:${word%%=*}"
     \\                if [ -z "$REPLY" ]; then
     \\                    if _ensign_<id>_raw; then done=1; count=$((count + 1)); fi
-    \\                elif [ "$REPLY" != flag ] && [ "$REPLY" != attached ] && [[ "$word" != *=* ]]; then pending="$word"; fi ;;
+    \\                elif [ "$REPLY" != flag ] && [ "$REPLY" != attached ]; then
+    \\                    if [[ "$word" == *=* ]]; then _ensign_<id>_take "${word%%=*}" 1; else _ensign_<id>_take "$word" 0; fi
+    \\                fi ;;
     \\            -?*)
     \\                _ensign_<id>_kind "$path:-#"
     \\                if [ "$REPLY" = number ] && [[ "$word" == -[0-9]* || "$word" == -.[0-9]* ]]; then
@@ -152,7 +164,9 @@ const functions =
     \\                    if [ -z "$REPLY" ]; then
     \\                        if [ $k -eq 2 ] && _ensign_<id>_raw; then done=1; count=$((count + 1)); break; fi
     \\                    elif [ "$REPLY" != flag ]; then
-    \\                        if [ $k -eq ${#word} ] && [ "$REPLY" != attached ]; then pending="-${word:k-1:1}"; fi
+    \\                        if [ "$REPLY" != attached ]; then
+    \\                            if [ $k -eq ${#word} ]; then _ensign_<id>_take "-${word:k-1:1}" 0; else _ensign_<id>_take "-${word:k-1:1}" 1; fi
+    \\                        fi
     \\                        break
     \\                    fi
     \\                done ;;
@@ -211,6 +225,10 @@ pub fn lookups(nodes: []const Node, w: *Writer, name: []const u8) Writer.Error!v
             if (e.attached) {
                 try pattern(w, node.path, e.spellings, tree.valueKey(e));
                 try w.print(") REPLY={s} ;;\n", .{tree.kindName(e.kind)});
+            }
+            if (e.words > 1) {
+                try pattern(w, node.path, e.spellings, tree.words_key);
+                try w.print(") REPLY={d} ;;\n", .{e.words});
             }
         }
         if (node.numbers) try w.print("        '{s}:-#') REPLY={s} ;;\n", .{ node.path, tree.number });

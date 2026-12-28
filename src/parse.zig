@@ -527,18 +527,48 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                     if (attached) |a| return st.fail(error.UnexpectedValue, .{ .problem = .unexpected_value, .option = spelled, .value = a });
                     @field(self.out, o.field) +|= 1;
                 },
+                .several => @field(self.out, o.field) = try several(st, cursor, o, attached),
                 .single, .list => {
                     if (o.bare) if (attached == null) {
                         @field(self.out, o.field) = comptime info.bareValue(o);
                         return;
                     };
-                    const bytes = attached orelse cursor.next() orelse
-                        return st.fail(error.MissingValue, .{ .problem = .missing_value, .option = display(o), .expected = value.expected(o.Value) });
+                    const bytes = attached orelse cursor.next() orelse return missingValue(st, o);
                     if (o.kind == .single) {
                         @field(self.out, o.field) = try one(st, o, bytes, null);
                     } else try self.append(st, o, bytes, null);
                 },
             }
+        }
+
+        /// The values one occurrence of `o` takes, the first of which may be attached.
+        fn several(st: *State, cursor: anytype, comptime o: model.Opt, attached: ?[]const u8) Error![o.count]o.Value {
+            var first = attached;
+            var out: [o.count]o.Value = undefined;
+            if (o.meta.delimiter != null) {
+                const bytes = first orelse cursor.next() orelse return missingValue(st, o);
+                try split(st, o, bytes, null, &out);
+                return out;
+            }
+            for (&out) |*v| {
+                const bytes = first orelse cursor.next() orelse return missingValue(st, o);
+                first = null;
+                v.* = try one(st, o, bytes, null);
+            }
+            return out;
+        }
+
+        /// The values `bytes` holds between `o`'s delimiters, as many as it takes.
+        fn split(st: *State, comptime o: model.Opt, bytes: []const u8, env: ?[]const u8, out: *[o.count]o.Value) Error!void {
+            const d = o.meta.delimiter.?;
+            if (std.mem.countScalar(u8, bytes, d) != o.count - 1)
+                return refuse(st, o, bytes, env, comptime std.fmt.comptimePrint("{d} values with '{c}' between", .{ o.count, d }));
+            var parts = std.mem.splitScalar(u8, bytes, d);
+            for (out) |*v| v.* = try one(st, o, parts.next().?, env);
+        }
+
+        fn missingValue(st: *State, comptime o: model.Opt) Error {
+            return st.fail(error.MissingValue, .{ .problem = .missing_value, .option = comptime if (o.count == 1) display(o) else outline.spelledWithValue(o), .expected = value.expected(o.Value) });
         }
 
         fn one(st: *State, comptime o: model.Opt, bytes: []const u8, env: ?[]const u8) Error!o.Value {
@@ -789,6 +819,11 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 .flag => @field(self.out, o.field) = value.boolean(bytes) orelse return invalid(st, o, bytes, name),
                 .count => @field(self.out, o.field) = value.parse(o.Field, bytes) orelse return invalid(st, o, bytes, name),
                 .single => @field(self.out, o.field) = try one(st, o, bytes, name),
+                .several => {
+                    var all: [o.count]o.Value = undefined;
+                    try split(st, o, bytes, name, &all);
+                    @field(self.out, o.field) = all;
+                },
                 .list => {
                     try self.append(st, o, bytes, name);
                     @field(self.out, o.field) = try @field(self.lists, o.field).toOwnedSlice(st.gpa);

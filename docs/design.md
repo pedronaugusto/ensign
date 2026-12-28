@@ -12,7 +12,7 @@ slice, help and completion scripts need no operating system; `process.zig` alone
 | File | Holds |
 |---|---|
 | `spec.zig` | The declaration a program writes: `Spec(T)`, `Option`, `Command`, the relations' types |
-| `model.zig` | The declaration read at compile time: each command's options, positionals and subcommands, each option's `Kind` (`flag`, `count`, `single`, `list`); every declaration error is a compile error here |
+| `model.zig` | The declaration read at compile time: each command's options, positionals and subcommands, each option's `Kind` (`flag`, `count`, `single`, `list`, `several`); every declaration error is a compile error here |
 | `kinds.zig` | What a value's type is: `integer`, `float`, `boolean`, `enumeration`, `text`, `checked`, `duration`, `size`, `custom`, `none` |
 | `value.zig` | One value from its text (`read`), back to text (`write`), and the words for what was expected (`expected`) |
 | `lookup.zig` | Names to numbers: a table built at compile time, a few names compared in turn, more by one hash and usually one comparison |
@@ -115,7 +115,7 @@ a program the completer starts with that map does not take the request for its o
 Each script quotes by its own shell's rules, in one function of its file: names are held to letters, digits, `-`, `_`, `.`
 and `+` by the model, and help text may be anything. Control characters in help are written as spaces. An option that takes
 its value only attached is a flag to the walk, and its value is asked about as `path:--name=`; one that takes N values has
-`path:--name+`, the number. Elvish and Nushell have no matching syntax the scripts could share with another shell, so each
+`path:--name#`, the number. Elvish and Nushell have no matching syntax the scripts could share with another shell, so each
 has the walk in its own language.
 
 ## Manual pages

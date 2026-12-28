@@ -22,14 +22,21 @@ const completer =
     \\        $index = Get-EnsignKind "${at}:raw"
     \\        return ($index -cne '' -and $n -ge [int]$index)
     \\    }
+    \\    # How many words after the option with the key $of, which has taken $taken of its arguments, are its values still.
+    \\    function Get-EnsignLeft([string]$of, [int]$taken) {
+    \\        $takes = Get-EnsignKind "${of}#"
+    \\        if ($takes -ceq '') { $takes = '1' }
+    \\        return [int]$takes - $taken
+    \\    }
     \\    $words = @($commandAst.CommandElements | Where-Object { $_.Extent.EndOffset -lt $cursorPosition } | ForEach-Object { $_.Extent.Text })
     \\    $path = ''
     \\    $pending = ''
     \\    $done = $false
     \\    $count = 0
+    \\    $left = 0
     \\    for ($i = 1; $i -lt $words.Count; $i++) {
     \\        $word = $words[$i]
-    \\        if ($pending) { $pending = ''; continue }
+    \\        if ($pending) { $left--; if ($left -le 0) { $pending = '' }; continue }
     \\        if ($done) { $count++; continue }
     \\        if ($word -ceq '--') { $done = $true }
     \\        elseif ($word.StartsWith('--')) {
@@ -37,7 +44,10 @@ const completer =
     \\            $name = if ($equals -ge 0) { $word.Substring(0, $equals) } else { $word }
     \\            $kind = Get-EnsignKind "${path}:$name"
     \\            if (-not $kind) { if (Test-EnsignRaw $path $count) { $done = $true; $count++ } }
-    \\            elseif ($kind -cne 'flag' -and $kind -cne 'attached' -and $equals -lt 0) { $pending = $word }
+    \\            elseif ($kind -cne 'flag' -and $kind -cne 'attached') {
+    \\                $left = Get-EnsignLeft "${path}:$name" ([int]($equals -ge 0))
+    \\                if ($left -gt 0) { $pending = $name }
+    \\            }
     \\        }
     \\        elseif ($word -match '^-\.?[0-9]' -and (Get-EnsignKind "${path}:-#")) {
     \\            if (Test-EnsignRaw $path $count) { $done = $true }
@@ -50,7 +60,11 @@ const completer =
     \\                    if ($k -eq 1 -and (Test-EnsignRaw $path $count)) { $done = $true; $count++; break }
     \\                }
     \\                elseif ($kind -cne 'flag') {
-    \\                    if ($k -eq $word.Length - 1 -and $kind -cne 'attached') { $pending = $word }
+    \\                    if ($kind -cne 'attached') {
+    \\                        $name = '-' + $word[$k]
+    \\                        $left = Get-EnsignLeft "${path}:$name" ([int]($k -lt $word.Length - 1))
+    \\                        if ($left -gt 0) { $pending = $name }
+    \\                    }
     \\                    break
     \\                }
     \\            }
@@ -66,10 +80,7 @@ const completer =
     \\    $cur = [string]$wordToComplete
     \\    $prefix = ''
     \\    $key = ''
-    \\    if ($pending) {
-    \\        $last = $words[$words.Count - 1]
-    \\        $key = if ($last.StartsWith('--')) { "${path}:$last" } else { "${path}:-" + $last[$last.Length - 1] }
-    \\    }
+    \\    if ($pending) { $key = "${path}:$pending" }
     \\    elseif (-not $done -and $cur -clike '--*=*') {
     \\        $prefix = $cur.Substring(0, $cur.IndexOf('=') + 1)
     \\        $key = "${path}:" + $cur.Substring(0, $cur.IndexOf('='))
@@ -146,6 +157,7 @@ fn lookups(nodes: []const Node, w: *Writer) Writer.Error!void {
         for (node.entries) |e| for (e.spellings) |spelling| {
             try w.print("            '{s}:{s}' {{ return '{s}' }}\n", .{ node.path, spelling, tree.walkName(e) });
             if (e.attached) try w.print("            '{s}:{s}{s}' {{ return '{s}' }}\n", .{ node.path, spelling, tree.valueKey(e), tree.kindName(e.kind) });
+            if (e.words > 1) try w.print("            '{s}:{s}{s}' {{ return '{d}' }}\n", .{ node.path, spelling, tree.words_key, e.words });
         };
         if (node.numbers) try w.print("            '{s}:-#' {{ return '{s}' }}\n", .{ node.path, tree.number });
         if (node.raw) |index| try w.print("            '{s}:raw' {{ return '{d}' }}\n", .{ node.path, index });

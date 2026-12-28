@@ -16,6 +16,9 @@ pub const Kind = enum {
     single,
     /// A slice: each occurrence adds values.
     list,
+    /// An array: each occurrence takes as many values as it holds, and a
+    /// later one replaces an earlier one.
+    several,
 };
 
 /// One field of a command, an option or a positional.
@@ -31,8 +34,10 @@ pub const Opt = struct {
     kind: Kind,
     /// The field's type.
     Field: type,
-    /// The type one value parses to: the element of a list, the child of an optional.
+    /// The type one value parses to: the element of a list or an array, the child of an optional.
     Value: type,
+    /// The values one occurrence takes: an array's length, else 1.
+    count: usize,
     /// The field is optional (`?T`).
     optional: bool,
     /// No default and not optional: the command line or the environment must give it.
@@ -50,7 +55,17 @@ pub const Opt = struct {
 
     /// Whether the option reads a value after its name.
     pub fn takesValue(comptime o: Opt) bool {
-        return o.kind == .single or o.kind == .list;
+        return switch (o.kind) {
+            .flag, .count => false,
+            .single, .list, .several => true,
+        };
+    }
+
+    /// The arguments its values take, the first of which may be attached to
+    /// its name: one for each, or one that holds them all where a delimiter
+    /// separates them.
+    pub fn words(comptime o: Opt) usize {
+        return if (!o.takesValue()) 0 else if (o.meta.delimiter != null) 1 else o.count;
     }
 
     /// The values of an enum option or positional, in the order they are
@@ -253,6 +268,7 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
     if (optional and @typeInfo(Child) == .optional) @compileError("ensign: " ++ where ++ ": nested optionals mean nothing on a command line");
     var kind: Kind = .single;
     var Value = Child;
+    var count: usize = 1;
     if (Child == bool) {
         kind = .flag;
         if (!has_default and !optional) @compileError("ensign: " ++ where ++ ": a boolean needs a default, or `?bool` to tell absent from false");
@@ -260,6 +276,18 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
         if (optional) @compileError("ensign: " ++ where ++ ": a list is already empty when absent; drop the optional");
         kind = .list;
         Value = @typeInfo(Child).pointer.child;
+    } else if (@typeInfo(Child) == .array) {
+        const a = @typeInfo(Child).array;
+        if (a.len == 0 or a.sentinel_ptr != null) @compileError("ensign: " ++ where ++ ": " ++ @typeName(Child) ++ " is no option's values; use an array of one or more, without a sentinel");
+        if (meta.positional) @compileError("ensign: " ++ where ++ ": an array is the values of an option; declare a positional for each instead, or a list");
+        if (meta.env != null and meta.delimiter == null) @compileError("ensign: " ++ where ++ ": a variable holds one text; give the option a delimiter, which separates its values");
+        if (meta.value_name) |shown| {
+            const named = std.mem.countScalar(u8, shown, ' ') + 1;
+            if (named != 1 and named != a.len) @compileError("ensign: " ++ where ++ ": .value_name names one value, or each of them with a space between");
+        }
+        kind = .several;
+        Value = a.child;
+        count = a.len;
     }
     if (meta.count) {
         if (@typeInfo(F) != .int) @compileError("ensign: " ++ where ++ ": a count is an integer, not " ++ @typeName(F));
@@ -268,7 +296,7 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
     }
     if (kind != .flag and kind != .count) checkValue(where, Value);
     checkValues(where, Value, kind, meta.values);
-    if (meta.delimiter != null and kind != .list) @compileError("ensign: " ++ where ++ ": a delimiter splits list values; the field is no list");
+    if (meta.delimiter != null and kind != .list and kind != .several) @compileError("ensign: " ++ where ++ ": a delimiter separates several values, and the field holds one; make it a list or an array");
     if (meta.raw) {
         if (!meta.positional or kind != .list or kinds.of(Value) != .text) @compileError("ensign: " ++ where ++ ": raw arguments are a positional list of text, []const []const u8");
         if (meta.delimiter != null) @compileError("ensign: " ++ where ++ ": raw arguments are taken as given; a delimiter would split them");
@@ -278,7 +306,7 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
         if (meta.short != null or meta.long != null or aliases.len != 0) @compileError("ensign: " ++ where ++ ": a positional has no option names");
         if (meta.global or meta.env != null) @compileError("ensign: " ++ where ++ ": a positional cannot be global or read the environment");
     }
-    if (bare and (kind != .single or meta.positional)) @compileError("ensign: " ++ where ++ ": .bare gives an option of one value the value it takes without one; this field is " ++ if (meta.positional) "a positional" else if (kind == .list) "a list" else "no option with a value");
+    if (bare and (kind != .single or meta.positional)) @compileError("ensign: " ++ where ++ ": .bare gives an option of one value the value it takes without one; this field is " ++ if (meta.positional) "a positional" else if (kind == .list) "a list" else if (kind == .several) "an array" else "no option with a value");
     const long = if (meta.positional) "" else meta.long orelse text.dashed(name);
     if (!meta.positional) {
         checkName(T, long, "option");
@@ -296,6 +324,7 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
         .kind = kind,
         .Field = F,
         .Value = Value,
+        .count = count,
         .optional = optional,
         .required = !has_default and !optional,
         .positional = meta.positional,

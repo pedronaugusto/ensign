@@ -23,7 +23,9 @@ pub const Value = struct {
     help: []const u8 = "",
 };
 
-/// One field's command-line spelling and help.
+/// One field's command-line spelling and help. The field's type says what it
+/// takes: a `[]const T` a value each time it is given, a `[N]T` N values at
+/// once, `--at 3 4`.
 pub const Option = struct {
     /// One line or a paragraph; help wraps it to the terminal.
     help: []const u8 = "",
@@ -37,6 +39,7 @@ pub const Option = struct {
     /// option used to have.
     hidden_aliases: []const []const u8 = &.{},
     /// The value's name in help and errors; the long name in capitals when null.
+    /// An array's may name each of its values, with a space between: "X Y".
     value_name: ?[]const u8 = null,
     /// For an enum: the help of its values, each by name. Help then lists
     /// every value on a line of its own, and shells that describe what they
@@ -57,6 +60,7 @@ pub const Option = struct {
     /// For a boolean: `--no-<long>` sets it false.
     negatable: bool = true,
     /// For a list: one argument can hold several values, split at this byte.
+    /// For an array: one argument holds all of them, with this byte between.
     delimiter: ?u8 = null,
     /// What a shell completes for the value.
     hint: Hint = .none,

@@ -194,13 +194,13 @@ fn flagRow(comptime f: spec.Flag, comptime help: []const u8) Row {
 
 /// What follows an option's names in its row.
 fn valueSpans(comptime o: model.Opt) []const Span {
-    const named: Span = .{ .mark = .value, .bytes = "<" ++ o.value_name ++ ">" };
+    const named: Span = .{ .mark = .value, .bytes = valueNames(o, " ") };
     if (o.bare) return &.{ .{ .mark = .plain, .bytes = "[=" }, named, .{ .mark = .plain, .bytes = "]" } };
     const single: []const Span = &.{ .{ .mark = .plain, .bytes = " " }, named };
     return switch (o.kind) {
         .flag => &.{},
         .count => &.{.{ .mark = .plain, .bytes = "..." }},
-        .single => single,
+        .single, .several => single,
         .list => single ++ .{Span{ .mark = .plain, .bytes = "..." }},
     };
 }
@@ -214,8 +214,23 @@ pub fn spelledWithValue(comptime o: model.Opt) []const u8 {
 /// with no space where it may be left out.
 fn valueText(comptime o: model.Opt, comptime space: []const u8) []const u8 {
     if (!o.takesValue()) return "";
-    const named = "<" ++ o.value_name ++ ">";
+    const named = valueNames(o, space);
     return if (o.bare) "[=" ++ named ++ "]" else space ++ named;
+}
+
+/// `<VALUE>`, or one for each of several values, with `space` or their
+/// delimiter between.
+fn valueNames(comptime o: model.Opt, comptime space: []const u8) []const u8 {
+    if (o.count == 1) return "<" ++ o.value_name ++ ">";
+    const between: []const u8 = if (o.meta.delimiter) |d| &.{d} else space;
+    const one_name = std.mem.findScalar(u8, o.value_name, ' ') == null;
+    var given = std.mem.splitScalar(u8, o.value_name, ' ');
+    var out: []const u8 = "";
+    for (0..o.count) |n| {
+        const name = if (one_name) o.value_name else given.next().?;
+        out = out ++ (if (n == 0) "" else between) ++ "<" ++ name ++ ">";
+    }
+    return out;
 }
 
 /// A subcommand's line in its parent's list.
@@ -297,6 +312,10 @@ fn assigned(comptime o: model.Opt, comptime v: o.Field) []const u8 {
         },
         .count => std.fmt.comptimePrint("--{s}={d}", .{ o.long, v }),
         .single => "--" ++ o.long ++ "=" ++ one(o.Value, if (o.optional) v.? else v),
+        .several => blk: {
+            const all: [o.count]o.Value = if (o.optional) v.? else v;
+            break :blk "--" ++ o.long ++ (if (o.meta.delimiter == null) text.glue else "=") ++ each(o, all);
+        },
         .list => unreachable, // unreachable: model.validate refuses an implied list
     };
 }
@@ -312,6 +331,7 @@ fn defaultText(comptime o: model.Opt) ?[]const u8 {
             const shown = one(o.Value, v);
             break :blk if (shown.len == 0) null else shown;
         },
+        .several => each(o, (if (o.optional) d else @as(?[o.count]o.Value, d)) orelse return null),
         .list => blk: {
             if (d.len == 0) break :blk null;
             var out: []const u8 = "";
@@ -319,6 +339,14 @@ fn defaultText(comptime o: model.Opt) ?[]const u8 {
             break :blk out;
         },
     };
+}
+
+/// The values of an array option as the command line spells them.
+fn each(comptime o: model.Opt, comptime all: [o.count]o.Value) []const u8 {
+    const between: []const u8 = if (o.meta.delimiter) |d| &.{d} else text.glue;
+    var out: []const u8 = "";
+    for (all, 0..) |v, n| out = out ++ (if (n == 0) "" else between) ++ one(o.Value, v);
+    return out;
 }
 
 fn one(comptime V: type, comptime v: V) []const u8 {

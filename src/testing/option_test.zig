@@ -162,3 +162,93 @@ test "scripts hold a value's help in their shell's own quotes, and offer the val
         .{ .line = "tune --level=v", .want = "--level=very-high" },
     });
 }
+
+const Plot = struct {
+    at: ?[2]f32 = null,
+    size: [2]u16 = .{ 80, 24 },
+    marks: [3]enum { dot, cross } = @splat(.dot),
+    span: ?[2][]const u8 = null,
+    quiet: bool = false,
+    name: ?[]const u8 = null,
+
+    pub const spec: ensign.Spec(@This()) = .{
+        .name = "plot",
+        .options = .{
+            .at = .{ .short = 'a', .value_name = "X Y", .help = "Where to draw" },
+            .size = .{ .delimiter = 'x', .value_name = "W H", .env = "PLOT_SIZE" },
+            .marks = .{ .short = 'm', .value_name = "MARK" },
+            .quiet = .{ .short = 'q' },
+            .name = .{ .positional = true },
+        },
+    };
+};
+
+test "an array option takes as many values as it holds" {
+    try std.testing.expectEqual(null, (try support.parsed(Plot, &.{})).at);
+    const spaced = try support.parsed(Plot, &.{ "--at", "1.5", "-2", "title" });
+    try std.testing.expectEqual([2]f32{ 1.5, -2 }, spaced.at.?);
+    try std.testing.expectEqualStrings("title", spaced.name.?);
+    // The first may be attached; the rest are taken as they are.
+    try std.testing.expectEqual([2]f32{ 3, 4 }, (try support.parsed(Plot, &.{ "--at=3", "4" })).at.?);
+    try std.testing.expectEqual([2]f32{ 3, 4 }, (try support.parsed(Plot, &.{ "-qa3", "4" })).at.?);
+    const text = try support.parsed(Plot, &.{ "--span", "--", "--at" });
+    try std.testing.expectEqualStrings("--", text.span.?[0]);
+    try std.testing.expectEqualStrings("--at", text.span.?[1]);
+    // A later one replaces an earlier one whole.
+    try std.testing.expectEqual([2]f32{ 5, 6 }, (try support.parsed(Plot, &.{ "--at", "1", "2", "--at", "5", "6" })).at.?);
+}
+
+test "an array option with a delimiter takes its values in one argument" {
+    try std.testing.expectEqual([2]u16{ 100, 40 }, (try support.parsed(Plot, &.{ "--size", "100x40", "title" })).size);
+    try std.testing.expectEqual([2]u16{ 100, 40 }, (try support.parsed(Plot, &.{"--size=100x40"})).size);
+    var env = try support.environ(&.{.{ "PLOT_SIZE", "10x20" }});
+    defer env.deinit();
+    try std.testing.expectEqual([2]u16{ 10, 20 }, (try support.parsedWith(Plot, &.{}, .{ .environ = &env })).size);
+}
+
+test "an array option refuses too few values, too many and one that does not parse" {
+    try support.fails(Plot, &.{"--at"}, error.MissingValue, "plot: '--at <X> <Y>' needs a value: a number");
+    try support.fails(Plot, &.{ "--at", "1" }, error.MissingValue, "plot: '--at <X> <Y>' needs a value: a number");
+    try support.fails(Plot, &.{ "--at", "1", "b" }, error.InvalidValue, "plot: invalid value 'b' for '--at': expected a number");
+    try support.fails(Plot, &.{"--size=100"}, error.InvalidValue, "plot: invalid value '100' for '--size': expected 2 values with 'x' between");
+    try support.fails(Plot, &.{"--size=1x2x3"}, error.InvalidValue, "plot: invalid value '1x2x3' for '--size': expected 2 values with 'x' between");
+    try support.fails(Plot, &.{"--size=1x"}, error.InvalidValue, "plot: invalid value '' for '--size': expected an integer from 0 to 65535");
+}
+
+test "help names each value of an array option" {
+    var buffer: [4096]u8 = undefined;
+    const page = try support.helpPage(Plot, &.{"--help"}, 200, &buffer);
+    try std.testing.expect(std.mem.find(u8, page, "  -a, --at <X> <Y>  ") != null);
+    try std.testing.expect(std.mem.find(u8, page, "      --size <W>x<H>  ") != null);
+    try std.testing.expect(std.mem.find(u8, page, "[default: 80x24] [env: PLOT_SIZE]\n") != null);
+    try std.testing.expect(std.mem.find(u8, page, "  -m, --marks <MARK> <MARK> <MARK>\n                            [default: dot dot dot] [possible values: dot, cross]\n") != null);
+}
+
+test "render writes an array option's values, and they parse back" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const v: Plot = .{ .at = .{ -1, 0.5 }, .size = .{ 1, 2 }, .marks = .{ .dot, .cross, .dot }, .span = .{ "-q", "--" }, .name = "n" };
+    const args = try ensign.render(Plot, arena.allocator(), v);
+    try std.testing.expectEqualStrings("--size=1x2", args[2]);
+    const back = try support.parsed(Plot, args);
+    try std.testing.expectEqual(v.at, back.at);
+    try std.testing.expectEqual(v.size, back.size);
+    try std.testing.expectEqual(v.marks, back.marks);
+    try std.testing.expectEqualStrings("-q", back.span.?[0]);
+    try std.testing.expectEqualStrings("--", back.span.?[1]);
+    try std.testing.expect(!back.quiet);
+    try std.testing.expectEqual(0, (try ensign.render(Plot, arena.allocator(), .{})).len);
+}
+
+test "every shell completes each value of an array option, and what follows the last" {
+    try completes(Plot, "plot", &.{
+        .{ .line = "plot --marks ", .want = "cross dot" },
+        .{ .line = "plot --marks dot ", .want = "cross dot" },
+        .{ .line = "plot -qm dot dot c", .want = "cross" },
+        .{ .line = "plot --marks=dot dot ", .want = "cross dot" },
+        .{ .line = "plot -mdot dot c", .want = "cross" },
+        .{ .line = "plot --marks dot dot dot --q", .want = "--quiet" },
+        .{ .line = "plot -mdot dot dot --q", .want = "--quiet" },
+        .{ .line = "plot --size 1x2 --q", .want = "--quiet" },
+    });
+}
