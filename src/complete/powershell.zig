@@ -39,7 +39,7 @@ const completer =
     \\        if ($pending) { $left--; if ($left -le 0) { $pending = '' }; continue }
     \\        if ($done) { $count++; continue }
     \\        # A file of arguments, where the program reads them: what it holds is not known here.
-    \\        if ($word -match '^[''"]?@.' -and (Get-EnsignKind "${path}:@")) { continue }
+    \\        if ($word -match '^[''"]?@.' -and (Get-EnsignKind "${path}:@") -and -not (Test-EnsignRaw $path $count)) { continue }
     \\        if ($word -ceq '--') { $done = $true }
     \\        elseif ($word.StartsWith('--')) {
     \\            $equals = $word.IndexOf('=')
@@ -90,7 +90,7 @@ const completer =
     \\        # The value of an option that takes one only attached has a key of its own.
     \\        if (Get-EnsignKind "${key}=") { $key = "${key}=" }
     \\    }
-    \\    elseif (-not $done -and $cur.StartsWith('@') -and (Get-EnsignKind "${path}:@")) {
+    \\    elseif (-not $done -and $cur.StartsWith('@') -and (Get-EnsignKind "${path}:@") -and -not (Test-EnsignRaw $path $count)) {
     \\        $prefix = '@'
     \\        $key = "${path}:@"
     \\        $cur = $cur.Substring(1)

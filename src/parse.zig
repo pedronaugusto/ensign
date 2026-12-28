@@ -402,7 +402,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             while (cursor.next()) |arg| {
                 if (only_positionals) {
                     try self.positionalArg(st, cursor, arg);
-                } else if ((comptime reads(@TypeOf(cursor))) and arg.len > 1 and arg[0] == '@') {
+                } else if ((comptime reads(@TypeOf(cursor))) and arg.len > 1 and arg[0] == '@' and !self.rawNext()) {
                     try include(st, cursor, arg);
                 } else if (std.mem.eql(u8, arg, "--")) {
                     only_positionals = true;

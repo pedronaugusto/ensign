@@ -91,7 +91,7 @@ const functions =
     \\        # A file of arguments, where the program reads them: what it holds is not known here.
     \\        if [[ $word == @?* ]]; then
     \\            _ensign_<id>_kind "${ensign_path}:@"
-    \\            [[ -n $REPLY ]] && continue
+    \\            [[ -n $REPLY ]] && ! _ensign_<id>_raw && continue
     \\        fi
     \\        case "$word" in
     \\            --) done=1 ;;
@@ -142,7 +142,7 @@ const functions =
     \\        [[ -n $REPLY ]] && opt="$opt="
     \\    elif (( ! done )) && [[ $cur == @* ]]; then
     \\        _ensign_<id>_kind "${ensign_path}:@"
-    \\        if [[ -n $REPLY ]]; then
+    \\        if [[ -n $REPLY ]] && ! _ensign_<id>_raw; then
     \\            opt=@
     \\            compset -P @
     \\        fi

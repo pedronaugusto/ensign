@@ -144,7 +144,7 @@ const functions =
     \\            continue
     \\        }
     \\        # A file of arguments, where the program reads them: what it holds is not known here.
-    \\        if (and (str:has-prefix $word '@') (not-eq $word '@') (not-eq (ensign-<id>-kind $at':@') '')) { continue }
+    \\        if (and (str:has-prefix $word '@') (not-eq $word '@') (not-eq (ensign-<id>-kind $at':@') '') (not (ensign-<id>-raw $at $n))) { continue }
     \\        if (eq $word '--') {
     \\            set done = $true
     \\            continue
@@ -217,7 +217,7 @@ const functions =
     \\        ensign-<id>-values $key $key $parts[0]'=' $parts[1] $words
     \\        return
     \\    }
-    \\    if (and (not $done) (str:has-prefix $cur '@') (not-eq (ensign-<id>-kind $at':@') '')) {
+    \\    if (and (not $done) (str:has-prefix $cur '@') (not-eq (ensign-<id>-kind $at':@') '') (not (ensign-<id>-raw $at $n))) {
     \\        ensign-<id>-values $at':@' $at':@' '@' (str:trim-prefix $cur '@') $words
     \\        return
     \\    }

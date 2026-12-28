@@ -96,6 +96,38 @@ test "`@` is plain text as a value, after `--`, alone, and where no files are de
     try std.testing.expectEqualStrings("@none", (try s.parse(Plain, &.{"@none"})).files[0]);
 }
 
+/// A program that wraps another, whose own arguments may begin with `@`.
+const Wrapper = struct {
+    quiet: bool = false,
+    mode: enum { fast, slow },
+    args: []const []const u8 = &.{},
+    pub const spec: ensign.Spec(@This()) = .{
+        .argument_files = .{ .max_bytes = 100, .max_depth = 1 },
+        .options = .{ .mode = .{ .positional = true }, .args = .{ .positional = true, .raw = true } },
+    };
+};
+
+test "`@` where raw arguments begin, and among them, is passed on as given" {
+    var s: Scratch = try .init();
+    defer s.deinit();
+    const v = try s.parse(Wrapper, &.{ try s.file("own", "--quiet\nslow"), "@theirs", "@more" });
+    try std.testing.expect(v.quiet);
+    try std.testing.expectEqual(.slow, v.mode);
+    try std.testing.expectEqual(2, v.args.len);
+    try std.testing.expectEqualStrings("@theirs", v.args[0]);
+    try std.testing.expectEqualStrings("@more", v.args[1]);
+    for (std.enums.values(ensign.Shell)) |shell| {
+        shells.check(Wrapper, shell, "wrapper", &.{
+            .{ .line = "wrapper @own ", .want = "fast slow" },
+            .{ .line = "wrapper fast --q", .want = "--quiet" },
+            .{ .line = "wrapper fast @theirs --q", .want = "" },
+        }) catch |err| switch (err) {
+            error.SkipZigTest => {},
+            else => return err,
+        };
+    }
+}
+
 test "a file may give the subcommand, and the arguments of one" {
     const Tool = struct {
         quiet: bool = false,

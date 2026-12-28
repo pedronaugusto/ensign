@@ -144,7 +144,7 @@ const functions =
     \\            continue
     \\        }
     \\        # A file of arguments, where the program reads them: what it holds is not known here.
-    \\        if ($word =~ '^@.') and (ensign-<id>-kind $"($at):@") != '' { continue }
+    \\        if ($word =~ '^@.') and (ensign-<id>-kind $"($at):@") != '' and (not (ensign-<id>-raw $at $n)) { continue }
     \\        if $word == '--' {
     \\            $done = true
     \\            continue
@@ -218,7 +218,7 @@ const functions =
     \\        let key = if (ensign-<id>-kind $"($option)=") != '' { $"($option)=" } else { $option }
     \\        return {key: $key, found: $key, prefix: $"($parts.0)=", cur: $parts.1}
     \\    }
-    \\    if (not $walk.done) and ($cur | str starts-with '@') and (ensign-<id>-kind $"($at):@") != '' {
+    \\    if (not $walk.done) and ($cur | str starts-with '@') and (ensign-<id>-kind $"($at):@") != '' and (not (ensign-<id>-raw $at $walk.n)) {
     \\        return {key: $"($at):@", found: $"($at):@", prefix: '@', cur: ($cur | str substring 1..)}
     \\    }
     \\    if (not $walk.done) and ($cur | str starts-with '-') {

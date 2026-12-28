@@ -42,7 +42,7 @@ const argument_files =
     \\    set -l state (__ensign_<id>_state)
     \\    test "x$state[2]" = xnone -a "x$state[4]" = x0; or return 1
     \\    set -l files (__ensign_<id>_kind "$state[3]:@")
-    \\    test -n "$files"; and string match -q -- '@*' (commandline -ct)
+    \\    test -n "$files"; and not __ensign_<id>_raw "$state[3]" $state[1]; and string match -q -- '@*' (commandline -ct)
     \\end
     \\function __ensign_<id>_files
     \\    __fish_complete_path (string sub -s 2 -- (commandline -ct)) | string replace -r -- '^' '@'
@@ -86,7 +86,7 @@ const functions =
     \\        # A file of arguments, where the program reads them: what it holds is not known here.
     \\        if string match -qr -- '^@.' $word
     \\            set -l files (__ensign_<id>_kind "$path:@")
-    \\            test -n "$files"; and continue
+    \\            test -n "$files"; and not __ensign_<id>_raw "$path" $count; and continue
     \\        end
     \\        switch $word
     \\            case --
