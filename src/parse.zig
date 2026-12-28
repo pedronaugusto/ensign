@@ -190,6 +190,52 @@ fn freeCommand(comptime T: type, gpa: Allocator, v: *const T) void {
     }
 }
 
+/// The names of a command's subcommands, aliases among them, each to its
+/// variant's position; the help subcommand's to the position after the last.
+fn Commands(comptime info: model.Info) type {
+    @setEvalBranchQuota(text.branch_quota);
+    var kvs: []const lookup.Entry = &.{};
+    if (info.commands) |c| {
+        for (c.list, 0..) |sub, n| if (!sub.external) for (.{sub.name} ++ sub.aliases) |name| {
+            kvs = kvs ++ .{.{ name, n }};
+        };
+        if (info.helpCommand()) |h| for (.{h.name} ++ h.aliases) |name| {
+            kvs = kvs ++ .{.{ name, c.list.len }};
+        };
+    }
+    return lookup.Table(kvs);
+}
+
+fn unknownCommand(comptime info: model.Info, st: *State, arg: []const u8) Error {
+    var nearest: text.Nearest = .{ .typed = arg };
+    inline for (info.commands.?.list) |sub| if (!sub.meta.hidden and !sub.external) {
+        inline for (.{sub.name} ++ sub.meta.aliases) |name| nearest.consider(name);
+    };
+    if (comptime info.helpCommand()) |h| if (!h.meta.hidden) nearest.consider(h.name);
+    return st.fail(error.UnknownCommand, .{ .problem = .unknown_command, .argument = arg, .suggestion = nearest.best });
+}
+
+/// Answers the help subcommand of the command `chain` ends at: asks for the
+/// page of the command the arguments left name below it.
+fn helpBelow(comptime chain: []const type, comptime names: []const []const u8, st: *State, cursor: anytype) (Error || Request)!void {
+    const info = comptime model.info(chain[chain.len - 1]);
+    st.page = &help.Pages(chain, names).page;
+    const arg = cursor.next() orelse return error.HelpRequested;
+    const commands = comptime info.commands;
+    if (commands) |c| {
+        const index = Commands(info).get(arg) orelse return unknownCommand(info, st, arg);
+        switch (index) {
+            inline 0...c.list.len - 1 => |i| {
+                const sub = c.list[i];
+                if (sub.external) unreachable else return helpBelow(chain ++ .{sub.Arguments()}, names ++ .{sub.name}, st, cursor); // unreachable: the table holds no external variant
+            },
+            // The help subcommand's own name: the page that lists it.
+            else => return error.HelpRequested,
+        }
+    }
+    return st.fail(error.UnexpectedArgument, .{ .problem = .unexpected_argument, .argument = arg });
+}
+
 fn freeList(comptime o: model.Opt, gpa: Allocator, list: o.Field) void {
     if (list.len == 0) return;
     if (o.default()) |d| if (d.ptr == list.ptr) return;
@@ -272,15 +318,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             return out;
         }
 
-        /// Subcommand names and aliases, each to its variant's position.
-        const subs = blk: {
-            @setEvalBranchQuota(text.branch_quota);
-            var kvs: []const lookup.Entry = &.{};
-            if (info.commands) |c| for (c.list, 0..) |sub, n| if (!sub.external) for (.{sub.name} ++ sub.aliases) |name| {
-                kvs = kvs ++ .{.{ name, n }};
-            };
-            break :blk lookup.Table(kvs);
-        };
+        const subs = Commands(info);
 
         /// Whether a short option is a digit here or above, the help and
         /// version flags among them, so that `-5` cannot be read as a negative
@@ -565,12 +603,11 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             const c = info.commands.?;
             const index = subs.get(arg) orelse {
                 if (comptime c.external()) |ext| return self.external(st, cursor, ext, arg);
-                var nearest: text.Nearest = .{ .typed = arg };
-                inline for (c.list) |sub| if (!sub.meta.hidden) {
-                    inline for (.{sub.name} ++ sub.meta.aliases) |name| nearest.consider(name);
-                };
-                return st.fail(error.UnknownCommand, .{ .problem = .unknown_command, .argument = arg, .suggestion = nearest.best });
+                return unknownCommand(info, st, arg);
             };
+            if (comptime info.helpCommand() != null) {
+                if (index == c.list.len) return helpBelow(chain, names, st, cursor);
+            }
             switch (index) {
                 inline 0...c.list.len - 1 => |i| {
                     const sub = c.list[i];

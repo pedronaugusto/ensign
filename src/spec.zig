@@ -182,6 +182,11 @@ pub fn Spec(comptime T: type) type {
         sections: []const Section = &.{},
         /// The help flag; null leaves `--help` to the program.
         help: ?Flag = .{ .long = "help", .short = 'h' },
+        /// A subcommand that prints help: `tool help` this command's, and
+        /// `tool help remote add` that of the command the names after it
+        /// reach. `.help_command = .{}` calls it `help`. Null, there is none,
+        /// and the name is the program's to give.
+        help_command: ?Command = null,
         /// The version flag, when `version` is set; null leaves it to the program.
         version_flag: ?Flag = .{ .long = "version", .short = 'V' },
     };

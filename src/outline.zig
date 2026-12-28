@@ -146,6 +146,9 @@ fn rows(comptime chain: []const type) []const Row {
         if (sub.meta.hidden) continue;
         out = out ++ .{Row{ .kind = .command, .heading = sub.meta.section orelse "Commands", .term = names(.{sub.name} ++ sub.meta.aliases), .description = commandLine(sub) }};
     };
+    if (info.helpCommand()) |h| if (!h.meta.hidden) {
+        out = out ++ .{Row{ .kind = .command, .heading = h.meta.section orelse "Commands", .term = names(.{h.name} ++ h.meta.aliases), .description = h.help }};
+    };
     for (info.positionals) |p| {
         if (p.meta.hidden) continue;
         out = out ++ .{Row{ .kind = .argument, .heading = p.meta.section orelse "Arguments", .term = &.{.{ .mark = .value, .bytes = positional(p) }}, .description = describe(info, p) }};

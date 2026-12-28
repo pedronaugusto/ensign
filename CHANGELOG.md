@@ -21,6 +21,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ensign.Spec(T).groups` and `ensign.Group`: the headings of options and subcommands in help, in order, each with a line of its own; a `section` that names none of them does not compile. `ensign.Command.section` lists a subcommand under a heading, and a positional's `ensign.Option.section` is read, where it was ignored.
 - `ensign.Option.values` and `ensign.Value`: help for the values of an enum, listed one a line in help and the manual page and shown beside the value by zsh, fish and PowerShell.
 - `ensign.Style` and `ensign.terminalStyle`: the width help and mistakes are wrapped to, and whether they are coloured. `ensign.parseOrExit` and `ensign.exitWith` colour headings, names and the command a mistake is in where a terminal reads escape sequences, unless `NO_COLOR` is set or `TERM` is `dumb`.
+- `ensign.Spec(T).help_command`: a subcommand that prints help, `tool help remote add` what `tool remote add --help` prints. Help lists it, and every shell completes the commands after it.
 
 ### Changed
 

@@ -3,6 +3,7 @@
 const std = @import("std");
 const ensign = @import("../ensign.zig");
 const support = @import("support.zig");
+const shells = @import("shells.zig");
 
 const Leaf = struct {
     deep: bool = false,
@@ -131,4 +132,65 @@ test "a program can take --help and --version for its own" {
     _ = try support.helpPage(Renamed, &.{"-?"}, 80, &buffer);
     _ = try support.helpPage(Renamed, &.{"--usage"}, 80, &buffer);
     try support.fails(Renamed, &.{"--help"}, error.UnknownOption, "program: unknown option '--help'");
+}
+
+const Helped = struct {
+    quiet: bool = false,
+    command: union(enum) {
+        remote: struct {
+            command: union(enum) { add: struct { url: []const u8 = "" }, remove },
+            pub const spec: ensign.Spec(@This()) = .{ .about = "Manage remotes", .commands = .{ .remove = .{ .aliases = &.{"rm"}, .help = "Remove one" } } };
+        },
+        status,
+        other: ensign.External,
+    },
+    pub const spec: ensign.Spec(@This()) = .{ .name = "helped", .help_command = .{ .aliases = &.{"man"} } };
+};
+
+fn helpAnswers(args: []const []const u8, path: []const []const u8) !void {
+    const outcome = try ensign.parse(Helped, std.testing.allocator, args, .{});
+    var asked: [4096]u8 = undefined;
+    var given: [4096]u8 = undefined;
+    var a: std.Io.Writer = .fixed(&asked);
+    var b: std.Io.Writer = .fixed(&given);
+    try outcome.help.write(&a, .{});
+    try ensign.writeHelp(Helped, &b, .{ .command = path });
+    try std.testing.expectEqualStrings(b.buffered(), a.buffered());
+}
+
+test "the help subcommand prints the page the names after it reach" {
+    try helpAnswers(&.{"help"}, &.{});
+    try helpAnswers(&.{ "-h", "ignored" }, &.{});
+    try helpAnswers(&.{ "--quiet", "help", "remote" }, &.{"remote"});
+    try helpAnswers(&.{ "man", "remote", "add" }, &.{ "remote", "add" });
+    try helpAnswers(&.{ "help", "remote", "rm" }, &.{ "remote", "remove" });
+    try helpAnswers(&.{ "help", "help" }, &.{});
+    try support.fails(Helped, &.{ "help", "remot" }, error.UnknownCommand, "helped: unknown command 'remot'; did you mean 'remote'?");
+    try support.fails(Helped, &.{ "help", "remote", "ad" }, error.UnknownCommand, "helped remote: unknown command 'ad'; did you mean 'add'?");
+    try support.fails(Helped, &.{ "help", "status", "x" }, error.UnexpectedArgument, "helped status: unexpected argument 'x'");
+    // Only where it is declared.
+    try support.fails(Helped, &.{ "remote", "help" }, error.UnknownCommand, "helped remote: unknown command 'help'");
+}
+
+test "the help subcommand is listed, and its name renders as no external command's" {
+    var buffer: [4096]u8 = undefined;
+    const page = try support.helpPage(Helped, &.{"help"}, 80, &buffer);
+    try std.testing.expect(std.mem.find(u8, page, "\n  help, man    Print the help of a command\n") != null);
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.expectError(error.Unrepresentable, ensign.render(Helped, arena.allocator(), .{ .command = .{ .other = .{ .name = "man" } } }));
+}
+
+test "every shell completes the commands after the help subcommand" {
+    for (std.enums.values(ensign.Shell)) |shell| {
+        shells.check(Helped, shell, "helped", &.{
+            .{ .line = "helped ", .want = "help remote status" },
+            .{ .line = "helped help ", .want = "remote status" },
+            .{ .line = "helped help remote ", .want = "add remove" },
+            .{ .line = "helped help remote add ", .want = "" },
+        }) catch |err| switch (err) {
+            error.SkipZigTest => {},
+            else => return err,
+        };
+    }
 }

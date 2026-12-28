@@ -264,7 +264,8 @@ one of its options, dashes and `--` included, as a program that wraps another
 passes them on (`bay build -Doptimize=ReleaseSafe`); a `--` before them is
 dropped. A subcommand's own options follow its name. An option with
 `global = true` is accepted below its command too, and its value stays in the
-command that declares it.
+command that declares it. `help_command = .{}` adds the subcommand `help`:
+`tool help remote add` prints what `tool remote add --help` does.
 
 An option with `env` reads that variable when the command line does not give
 it: the command line wins over the environment, and the environment over the
@@ -396,7 +397,7 @@ UTF-8 as `\xNN`.
 
 | Call | Does |
 |---|---|
-| `Spec(T)` | The declaration type: `name`, `version`, `about`, `description`, `options`, `commands`, `conflicts`, `requires`, `required_groups`, `implies`, `bare`, `groups`, `examples`, `sections`, and the `help` and `version_flag` flags, null to leave them to the program |
+| `Spec(T)` | The declaration type: `name`, `version`, `about`, `description`, `options`, `commands`, `conflicts`, `requires`, `required_groups`, `implies`, `bare`, `groups`, `examples`, `sections`, `help_command`, a subcommand that prints help, and the `help` and `version_flag` flags, null to leave them to the program |
 | `Option` | A field's `help`, `short`, `long`, `aliases`, `hidden_aliases`, `value_name`, `values`, `env`, `positional`, `count`, `global`, `hidden`, `negatable`, `delimiter`, `hint`, `complete`, `section` and `raw` |
 | `Command` | A subcommand's `help`, `name`, `aliases`, `hidden_aliases`, `hidden` and `section` |
 | `External` | The payload of a subcommand that takes any other name: the `name` given and its `args` |

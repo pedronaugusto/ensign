@@ -118,13 +118,17 @@ fn walk(comptime T: type, comptime path: []const u8, comptime inherited: []const
         external = true;
     } else {
         const child = if (path.len == 0) sub.name else path ++ " " ++ sub.name;
-        const help = if (sub.meta.help.len != 0) sub.meta.help else if (sub.Payload == void) "" else model.info(sub.Payload).specOf().about;
-        subs = subs ++ .{Sub{ .name = sub.name, .aliases = sub.aliases, .help = firstLine(help), .hidden = sub.meta.hidden, .path = child }};
+        subs = subs ++ .{commandAt(sub, child)};
         below = below ++ if (sub.Payload == void)
             .{Node{ .path = child, .entries = globals ++ helpOnly(), .subs = &.{}, .positionals = &.{}, .numbers = false }}
         else
             walk(sub.Payload, child, globals);
     };
+    if (i.helpCommand()) |h| {
+        const child = if (path.len == 0) h.name else path ++ " " ++ h.name;
+        subs = subs ++ .{Sub{ .name = h.name, .aliases = h.aliases, .help = firstLine(h.help), .hidden = h.meta.hidden, .path = child }};
+        below = below ++ helped(T, child);
+    }
     var positionals: []const Positional = &.{};
     var raw: ?usize = null;
     for (i.positionals) |p| {
@@ -140,6 +144,24 @@ fn walk(comptime T: type, comptime path: []const u8, comptime inherited: []const
         .raw = raw,
         .external = external,
     }} ++ below;
+}
+
+fn commandAt(comptime sub: model.Sub, comptime path: []const u8) Sub {
+    const help = if (sub.meta.help.len != 0) sub.meta.help else if (sub.Payload == void) "" else model.info(sub.Payload).specOf().about;
+    return .{ .name = sub.name, .aliases = sub.aliases, .help = firstLine(help), .hidden = sub.meta.hidden, .path = path };
+}
+
+/// The help subcommand at `path`: the commands of `T` and those below them,
+/// with nothing of their own but their names.
+fn helped(comptime T: type, comptime path: []const u8) []const Node {
+    var subs: []const Sub = &.{};
+    var below: []const Node = &.{};
+    if (model.info(T).commands) |c| for (c.list) |sub| if (!sub.external) {
+        const child = path ++ " " ++ sub.name;
+        subs = subs ++ .{commandAt(sub, child)};
+        below = below ++ if (sub.Payload == void) .{Node{ .path = child, .entries = &.{}, .subs = &.{}, .positionals = &.{}, .numbers = false }} else helped(sub.Payload, child);
+    };
+    return .{Node{ .path = path, .entries = &.{}, .subs = subs, .positionals = &.{}, .numbers = false }} ++ below;
 }
 
 /// Whether a digit is a short option of the command, its help and version

@@ -79,6 +79,9 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
                     inline for (c.list) |other| if (!other.external) inline for (.{other.name} ++ other.aliases) |name| {
                         if (std.mem.eql(u8, name, payload.name)) return error.Unrepresentable;
                     };
+                    if (comptime i.helpCommand()) |h| inline for (.{h.name} ++ h.aliases) |name| {
+                        if (std.mem.eql(u8, name, payload.name)) return error.Unrepresentable;
+                    };
                     try out.append(arena, payload.name);
                     try out.appendSlice(arena, payload.args);
                 } else {

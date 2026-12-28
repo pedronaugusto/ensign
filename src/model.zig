@@ -122,6 +122,16 @@ pub const Subs = struct {
     }
 };
 
+/// The subcommand that prints help, which the parser answers.
+pub const HelpCommand = struct {
+    name: []const u8,
+    /// Every other name, the hidden ones last.
+    aliases: []const []const u8,
+    /// Its line in the list of commands.
+    help: []const u8,
+    meta: spec.Command,
+};
+
 /// Everything the parser, help and completions read about a command.
 pub const Info = struct {
     T: type,
@@ -136,6 +146,17 @@ pub const Info = struct {
     /// The value `o` takes when it is given without one; `o.bare` holds.
     pub fn bareValue(comptime i: Info, comptime o: Opt) o.Field {
         return @field(i.specOf().bare, o.field).?;
+    }
+
+    /// The subcommand that prints help, where the command declares one.
+    pub fn helpCommand(comptime i: Info) ?HelpCommand {
+        const meta = i.specOf().help_command orelse return null;
+        return .{
+            .name = meta.name orelse "help",
+            .aliases = meta.aliases ++ meta.hidden_aliases,
+            .help = if (meta.help.len == 0) "Print the help of a command" else meta.help,
+            .meta = meta,
+        };
     }
 
     /// Whether the command answers `--version`.
@@ -341,6 +362,7 @@ fn checkSections(comptime i: Info) void {
         for (groups[0..n]) |seen| if (std.mem.eql(u8, seen.heading, group.heading)) @compileError("ensign: " ++ where ++ ": the group " ++ group.heading ++ " is declared twice");
     }
     for (i.options ++ i.positionals) |o| if (o.meta.section) |section| checkSection(i, o.field, section);
+    if (i.helpCommand()) |h| if (h.meta.section) |section| checkSection(i, h.name, section);
     if (i.commands) |c| for (c.list) |sub| {
         if (sub.meta.section) |section| checkSection(i, sub.tag, section);
         for (i.options) |o| {
@@ -434,8 +456,13 @@ fn validate(comptime i: Info) void {
     for (i.options) |o| {
         if (o.bare and o.optional and i.bareValue(o) == null) @compileError("ensign: " ++ where ++ ": --" ++ o.long ++ " given without a value holds null, which is what it holds when it is not given; name a value");
     }
+    if (i.helpCommand() != null and i.commands == null) @compileError("ensign: " ++ where ++ ": .help_command prints the help of subcommands, and there are none");
     if (i.commands) |c| {
         var names: []const []const u8 = &.{};
+        if (i.helpCommand()) |h| for (.{h.name} ++ h.aliases) |name| {
+            checkName(i.T, name, "help subcommand");
+            names = names ++ .{name};
+        };
         for (c.list) |sub| if (!sub.external) for (.{sub.name} ++ sub.aliases) |name| {
             for (names) |seen| if (std.mem.eql(u8, seen, name)) @compileError("ensign: " ++ where ++ ": subcommand " ++ name ++ " is named twice");
             names = names ++ .{name};
