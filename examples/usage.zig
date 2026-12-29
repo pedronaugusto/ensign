@@ -26,14 +26,6 @@ const Build = struct {
     };
 };
 
-// --- README:completer ---
-/// The program answers what `--target` completes to: the shell asks it.
-fn targets(c: *ensign.Completion) ensign.Completion.Error!void {
-    const known = [_][2][]const u8{ .{ "aarch64-macos", "Apple silicon" }, .{ "x86_64-linux", "Linux on x86-64" }, .{ "x86_64-windows", "Windows on x86-64" } };
-    for (known) |t| if (std.mem.startsWith(u8, t[0], c.prefix)) try c.add(t[0], t[1]);
-}
-// --- README:completer ---
-
 const Cli = struct {
     verbose: u8 = 0,
     color: enum { auto, always, never } = .auto,
@@ -68,6 +60,14 @@ const Cli = struct {
     };
 };
 // --- README:declare ---
+
+// --- README:completer ---
+/// The program answers what `--target` completes to: the shell asks it.
+fn targets(c: *ensign.Completion) ensign.Completion.Error!void {
+    const known = [_][2][]const u8{ .{ "aarch64-macos", "Apple silicon" }, .{ "x86_64-linux", "Linux on x86-64" }, .{ "x86_64-windows", "Windows on x86-64" } };
+    for (known) |t| if (std.mem.startsWith(u8, t[0], c.prefix)) try c.add(t[0], t[1]);
+}
+// --- README:completer ---
 
 pub fn main(init: std.process.Init) !void {
     var buffer: [4096]u8 = undefined;

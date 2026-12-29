@@ -91,6 +91,15 @@ pub fn dev(b: *std.Build, tools: type) void {
     run_quickstart.expectStdOutEqual("jobs=4 release=true files=1\n");
     examples.dependOn(&run_quickstart.step);
     check.dependOn(&quickstart.step);
+    const server = b.addExecutable(.{
+        .name = "server",
+        .root_module = b.createModule(.{ .root_source_file = p.path("examples/server.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "ensign", .module = module }} }),
+    });
+    const run_server = b.addRunArtifact(server);
+    run_server.addArgs(&.{"--listen=10.0.0.1:80"});
+    run_server.expectStdOutEqual("listen=10.0.0.1:80 color=never\n");
+    examples.dependOn(&run_server.step);
+    check.dependOn(&server.step);
     // Parsing a slice, help and completions need no operating system.
     const freestanding = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
     const free_package = b.dependency("ensign", .{ .target = freestanding, .optimize = .small });

@@ -84,14 +84,6 @@ const Build = struct {
     };
 };
 
-// --- README:completer ---
-/// The program answers what `--target` completes to: the shell asks it.
-fn targets(c: *ensign.Completion) ensign.Completion.Error!void {
-    const known = [_][2][]const u8{ .{ "aarch64-macos", "Apple silicon" }, .{ "x86_64-linux", "Linux on x86-64" }, .{ "x86_64-windows", "Windows on x86-64" } };
-    for (known) |t| if (std.mem.startsWith(u8, t[0], c.prefix)) try c.add(t[0], t[1]);
-}
-// --- README:completer ---
-
 const Cli = struct {
     verbose: u8 = 0,
     color: enum { auto, always, never } = .auto,
@@ -219,6 +211,7 @@ Other non-exhaustive enums are refused at compile time, as are aegis's
 A type reads itself by declaring what it is, as aegis's scalars do, with
 nothing imported, so a library's type serves ensign without depending on it:
 
+<!-- BEGIN GENERATED zig build docs -- value -->
 ```zig
 pub const Address = struct {
     octets: [4]u8,
@@ -230,10 +223,23 @@ pub const Address = struct {
         .parse = parse, // fn ([]const u8) E!Address, or ?Address
         .refused = .{ .PortRange = "a port from 1 to 65535" },
     };
-    pub fn parse(bytes: []const u8) error{ Malformed, PortRange }!Address { ... }
-    pub fn format(a: Address, w: *std.Io.Writer) std.Io.Writer.Error!void { ... }
+    pub fn parse(bytes: []const u8) error{ Malformed, PortRange }!Address {
+        const host, const port = std.mem.cutScalar(u8, bytes, ':') orelse return error.Malformed;
+        var address: Address = .{ .octets = undefined, .port = std.fmt.parseInt(u16, port, 10) catch |err| switch (err) {
+            error.Overflow => return error.PortRange,
+            error.InvalidCharacter => return error.Malformed,
+        } };
+        if (address.port == 0) return error.PortRange;
+        var parts = std.mem.splitScalar(u8, host, '.');
+        for (&address.octets) |*octet| octet.* = std.fmt.parseInt(u8, parts.next() orelse "", 10) catch return error.Malformed;
+        return if (parts.next() == null) address else error.Malformed;
+    }
+    pub fn format(a: Address, w: *std.Io.Writer) std.Io.Writer.Error!void {
+        try w.print("{d}.{d}.{d}.{d}:{d}", .{ a.octets[0], a.octets[1], a.octets[2], a.octets[3], a.port });
+    }
 };
 ```
+<!-- END GENERATED -->
 
 `.expected` completes "expected ..." in a mistake's message, and `.refused`
 names the words for each error `parse` returns. A value may borrow the
@@ -291,11 +297,13 @@ dropped when the command line gives another of its group.
 Where a value came from is said beside it, for a program that reads a
 configuration file between the environment and the defaults, or tells its user:
 
+<!-- BEGIN GENERATED zig build docs -- origins -->
 ```zig
 var origins: ensign.Origins(Cli) = .{};
 var cli = ensign.parseOrExitWith(Cli, init, .{ .origins = &origins });
 if (origins.color == .default) cli.color = config.color;
 ```
+<!-- END GENERATED -->
 
 `origins` has the fields `Cli` has, each `.command_line`, `.environment`,
 `.implied` or `.default`, and the subcommand given holds its own.
@@ -341,12 +349,14 @@ An option's, a positional's or a subcommand's `section` names the heading it
 stands under, and `groups` orders the headings and gives each a line of its
 own:
 
+<!-- BEGIN GENERATED zig build docs -- groups -->
 ```zig
 .groups = &.{
     .{ .heading = "Network", .help = "These reach the server." },
     .{ .heading = "Output" },
 },
 ```
+<!-- END GENERATED -->
 
 With groups declared, a `section` that names none of them does not compile, nor
 ever does one heading over both options and subcommands.

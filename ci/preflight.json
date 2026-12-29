@@ -47,6 +47,21 @@
       "imports": [
         "ensign"
       ]
+    },
+    "zig build docs -- value": {
+      "source": "examples/server.zig",
+      "region": "value",
+      "imports": []
+    },
+    "zig build docs -- origins": {
+      "source": "examples/server.zig",
+      "region": "origins",
+      "imports": []
+    },
+    "zig build docs -- groups": {
+      "source": "examples/server.zig",
+      "region": "groups",
+      "imports": []
     }
   },
   "checks": ["check-freestanding"]
