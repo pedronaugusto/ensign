@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 ### Breaking
 
 - `ensign.Problem` (`ensign.Diagnostic.problem`) has a new member, `refused`: a mistake the program found. An exhaustive `switch` over it names it.
@@ -39,6 +41,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The README opens its usage with a short whole program, `examples/quickstart.zig`, which the tests run.
 - Every name a module exports has a doc comment.
 - Help shows an option's `aliases` beside its name, as the manual page did and as commands' were shown, and a mistyped name is answered with one of them. A name to keep out of sight goes in `hidden_aliases`.
+- Pins aegis 0.7.0 and xenoglyph 0.8.0.
 
 ### Fixed
 

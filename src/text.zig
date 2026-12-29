@@ -193,7 +193,7 @@ const Piece = struct {
 /// stays whole as it is typed, and ASCII text breaks only at spaces.
 const Pieces = struct {
     line: []const u8,
-    breaks: xenoglyph.line.Iterator,
+    breaks: xenoglyph.line.Iterator(.{}),
     spaced: bool = false,
 
     fn next(p: *Pieces) ?Piece {
