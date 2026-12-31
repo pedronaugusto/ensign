@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-31
+
 ### Breaking
 
 - `ensign.Problem` has two new members, `too_few` and `too_many`: a `switch` over it without `else` needs the new prongs.
@@ -23,6 +25,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ensign.Option.least` and `ensign.Option.most`: how many values a list takes.
 - `ensign.Option.alone`: an option beside which the command line gives nothing else, as `--list`.
 - `ensign.Spec(T).multicall`: a process started under the name of a subcommand runs that one.
+
+### Changed
+
+- Development on preflight 0.27.3.
 
 ### Fixed
 
