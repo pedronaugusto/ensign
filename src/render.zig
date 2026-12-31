@@ -4,6 +4,7 @@ const std = @import("std");
 const model = @import("model.zig");
 const spec = @import("spec.zig");
 const value = @import("value.zig");
+const text = @import("text.zig");
 const Allocator = std.mem.Allocator;
 
 /// What writing a value back as arguments can fail with.
@@ -37,6 +38,7 @@ pub fn render(comptime T: type, arena: Allocator, v: T) RenderError![]const []co
 }
 
 fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), v: T, comptime files: bool) RenderError!void {
+    @setEvalBranchQuota(text.branch_quota);
     const i = comptime model.info(T);
     const start = out.items.len;
     var alone: usize = 0;
@@ -58,6 +60,7 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
 
 /// Writes the positionals of `v`, or its subcommand.
 fn operands(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), v: T, comptime files: bool) RenderError!void {
+    @setEvalBranchQuota(text.branch_quota);
     const i = comptime model.info(T);
     var dashed = false;
     // A positional left out leaves out every one after it: parsing fills them in order.
@@ -116,6 +119,7 @@ fn operands(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8),
 /// than the one a written option implies, each even at its default. Repeats
 /// until nothing more is needed, since what it writes may need more.
 fn relations(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), v: T, written: *[model.info(T).options.len]bool) RenderError!void {
+    @setEvalBranchQuota(text.branch_quota);
     const i = comptime model.info(T);
     const any = comptime for (i.parts) |part| {
         const s = part.specOf();
@@ -133,6 +137,7 @@ fn relations(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8)
 
 /// One round of what the relations of `part` need; whether it wrote anything.
 fn relationsOf(comptime T: type, comptime part: model.Part, arena: Allocator, out: *std.ArrayList([]const u8), v: T, written: *[model.info(T).options.len]bool) RenderError!bool {
+    @setEvalBranchQuota(text.branch_quota);
     const i = comptime model.info(T);
     const s = comptime part.specOf();
     var changed = false;
@@ -181,6 +186,7 @@ fn relationsOf(comptime T: type, comptime part: model.Part, arena: Allocator, ou
 /// That no two options of one conflict group were written: the command line
 /// takes one.
 fn conflicts(comptime T: type, written: []const bool) error{Unrepresentable}!void {
+    @setEvalBranchQuota(text.branch_quota);
     const i = comptime model.info(T);
     inline for (i.parts) |part| inline for (comptime part.specOf().conflicts) |group| {
         var any = false;
@@ -200,6 +206,7 @@ fn conflicts(comptime T: type, written: []const bool) error{Unrepresentable}!voi
 /// with it, whose variable the parser drops, or one that needs an option that
 /// holds nothing.
 fn environment(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), v: T, written: *[model.info(T).options.len]bool) error{OutOfMemory}!void {
+    @setEvalBranchQuota(text.branch_quota);
     const i = comptime model.info(T);
     inline for (i.options, 0..) |o, n| {
         if (o.meta.env != null) {

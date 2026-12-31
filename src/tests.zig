@@ -20,4 +20,5 @@ test {
     _ = @import("testing/files_test.zig");
     _ = @import("testing/man_test.zig");
     _ = @import("testing/markdown_test.zig");
+    _ = @import("testing/wide_test.zig");
 }

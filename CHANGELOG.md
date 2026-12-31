@@ -24,6 +24,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ensign.Option.alone`: an option beside which the command line gives nothing else, as `--list`.
 - `ensign.Spec(T).multicall`: a process started under the name of a subcommand runs that one.
 
+### Fixed
+
+- A declaration of hundreds of options compiles, whichever of `ensign`'s functions reads it.
+
 ## [0.6.0] - 2026-12-29
 
 ### Breaking

@@ -32,6 +32,7 @@ pub const ManError = Writer.Error || error{
 
 /// Writes the manual page of the command of `T` at `options.command`.
 pub fn writeManPage(comptime T: type, w: *Writer, options: ManOptions) ManError!void {
+    @setEvalBranchQuota(text.branch_quota);
     const program = options.name orelse model.declared(T).name orelse "program";
     inline for (comptime outline.commands(T)) |c| {
         if (comptime !c.bare) {
@@ -62,6 +63,7 @@ fn Page(comptime chain: []const type, comptime names: []const []const u8) type {
         const s = info.specOf();
 
         fn write(w: *Writer, program: []const u8, options: ManOptions) Writer.Error!void {
+            @setEvalBranchQuota(text.branch_quota);
             try w.writeAll(".TH \"");
             try upper(w, program);
             inline for (names) |name| {
@@ -166,6 +168,7 @@ fn Page(comptime chain: []const type, comptime names: []const []const u8) type {
 
         /// `prog`, then the subcommand names, joined by `separator`.
         fn pageName(w: *Writer, program: []const u8, comptime separator: []const u8) Writer.Error!void {
+            @setEvalBranchQuota(text.branch_quota);
             try escaped(w, program);
             inline for (names) |name| {
                 try w.writeAll(separator);

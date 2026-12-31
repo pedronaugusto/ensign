@@ -31,6 +31,7 @@ pub fn Table(comptime entries: []const Entry) type {
         };
 
         pub fn get(name: []const u8) ?u16 {
+            @setEvalBranchQuota(text.branch_quota);
             if (entries.len == 0) return null;
             // A few names are faster compared than hashed.
             if (entries.len <= 8) {

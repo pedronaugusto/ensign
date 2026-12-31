@@ -173,6 +173,7 @@ pub fn write(comptime V: type, w: *Writer, v: V) Writer.Error!void {
 
 /// The position of `v` among `E`'s declared tags.
 pub fn enumIndex(comptime E: type, v: E) usize {
+    @setEvalBranchQuota(text.branch_quota);
     inline for (@typeInfo(E).@"enum".field_names, 0..) |name, n| {
         if (v == @field(E, name)) return n;
     }
@@ -181,6 +182,7 @@ pub fn enumIndex(comptime E: type, v: E) usize {
 
 /// The nearest word an enum option shows to a mistyped one.
 pub fn suggest(comptime o: model.Opt, typed: []const u8) ?[]const u8 {
+    @setEvalBranchQuota(text.branch_quota);
     var nearest: text.Nearest = .{ .typed = typed };
     inline for (comptime model.spellings(o.Value, o.meta)) |s| if (s.alias != .hidden) nearest.consider(s.word);
     return nearest.best;

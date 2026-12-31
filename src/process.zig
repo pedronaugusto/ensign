@@ -10,6 +10,7 @@ const completer = @import("completer.zig");
 const Style = @import("text.zig").Style;
 const tree = @import("complete/tree.zig");
 const console = @import("console.zig");
+const text = @import("text.zig");
 const Allocator = std.mem.Allocator;
 
 /// What `parseArgs` can fail with: parsing, or decoding the arguments.
@@ -56,6 +57,7 @@ pub fn parseArgs(comptime T: type, arena: Allocator, args: std.process.Args, opt
 /// The name of the subcommand a process started as `started` runs, if one has
 /// it, or an alias of it. File names have no case on Windows.
 fn calledAs(comptime T: type, started: []const u8) ?[]const u8 {
+    @setEvalBranchQuota(text.branch_quota);
     const same = if (builtin.target.os.tag == .windows) std.ascii.eqlIgnoreCase else sameBytes;
     inline for (comptime model.info(T).commands.?.list) |sub| if (!sub.external) {
         inline for (.{sub.name} ++ sub.aliases) |name| if (same(name, started)) return sub.name;

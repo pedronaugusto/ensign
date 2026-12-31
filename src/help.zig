@@ -26,6 +26,7 @@ pub const HelpError = Writer.Error || error{
 /// Writes the help of the command of `T` at `options.command`, as its
 /// `--help` prints it.
 pub fn write(comptime T: type, w: *Writer, options: HelpOptions) HelpError!void {
+    @setEvalBranchQuota(text.branch_quota);
     const program = options.name orelse model.declared(T).name orelse "program";
     inline for (comptime outline.commands(T)) |c| {
         if (outline.same(c.names, options.command)) {
@@ -65,6 +66,7 @@ pub fn Pages(comptime chain: []const type, comptime names: []const []const u8) t
         };
 
         fn writeUsage(w: *Writer, program: []const u8, style: text.Style) Writer.Error!void {
+            @setEvalBranchQuota(text.branch_quota);
             try text.paint(w, style, .heading);
             try w.writeAll("Usage:");
             try text.plain(w, style);
@@ -94,6 +96,7 @@ pub fn Pages(comptime chain: []const type, comptime names: []const []const u8) t
         }
 
         fn writeAll(w: *Writer, program: []const u8, style: text.Style, brief: bool) Writer.Error!void {
+            @setEvalBranchQuota(text.branch_quota);
             const width = @max(style.width, min_width);
             if (s.about.len != 0) {
                 _ = try text.wrap(w, s.about, 0, 0, width);

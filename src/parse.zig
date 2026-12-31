@@ -201,6 +201,7 @@ const dashes: [256][2]u8 = blk: {
 /// A value of `T` holding every default; a field without one is set later
 /// or the parse fails.
 fn defaults(comptime T: type) T {
+    @setEvalBranchQuota(text.branch_quota);
     var out: T = undefined;
     const fields = @typeInfo(T).@"struct";
     inline for (fields.field_names, fields.field_types, fields.field_attrs) |name, F, attrs| {
@@ -217,6 +218,7 @@ fn defaults(comptime T: type) T {
 
 /// Releases the lists the parser allocated in `v`, and in its subcommand's.
 pub fn free(comptime T: type, gpa: Allocator, v: *const T) void {
+    @setEvalBranchQuota(text.branch_quota);
     const i = comptime model.info(T);
     inline for (i.options ++ i.positionals) |o| {
         if (o.kind == .list) freeList(o, gpa, model.reach(o.path, v).*);
@@ -254,6 +256,7 @@ fn Commands(comptime info: model.Info) type {
 }
 
 fn unknownCommand(comptime info: model.Info, st: *State, arg: []const u8) Error {
+    @setEvalBranchQuota(text.branch_quota);
     var nearest: text.Nearest = .{ .typed = arg };
     inline for (info.commands.?.list) |sub| if (!sub.meta.hidden and !sub.external) {
         inline for (.{sub.name} ++ sub.meta.aliases) |name| nearest.consider(name);
@@ -422,6 +425,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         }
 
         fn run(self: *Self, st: *State, cursor: anytype) (Error || Request)!void {
+            @setEvalBranchQuota(text.branch_quota);
             st.page = &Pg.page;
             defer inline for (@typeInfo(Lists).@"struct".field_names) |name| @field(self.lists, name).deinit(st.gpa);
             var only_positionals = false;
@@ -493,6 +497,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
 
         /// Every name a reader of this command could have meant, for a suggestion.
         fn considerLongs(self: *Self, nearest: *text.Nearest, only_global: bool) void {
+            @setEvalBranchQuota(text.branch_quota);
             inline for (info.options) |o| {
                 if (!o.meta.hidden and (!only_global or o.meta.global)) {
                     nearest.consider("--" ++ o.long);
@@ -524,6 +529,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         }
 
         fn isNegatable(index: u16) bool {
+            @setEvalBranchQuota(text.branch_quota);
             inline for (info.options) |o| {
                 if (o.index == index) return o.kind == .flag and o.meta.negatable;
             }
@@ -574,6 +580,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         }
 
         fn takesValue(index: u16) bool {
+            @setEvalBranchQuota(text.branch_quota);
             inline for (info.options) |o| {
                 if (o.index == index) return o.takesValue();
             }
@@ -753,6 +760,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         /// What is left when the arguments end: lists, the environment,
         /// and what was required.
         fn finish(self: *Self, st: *State) Error!void {
+            @setEvalBranchQuota(text.branch_quota);
             st.page = &Pg.page;
             errdefer self.release(st);
             inline for (info.options ++ info.positionals) |o| {
@@ -786,6 +794,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         /// Says in `out` what gave each option and positional its value; the
         /// subcommand, where one was given, is said already.
         fn trace(self: *const Self, out: *origin.Origins(C)) void {
+            @setEvalBranchQuota(text.branch_quota);
             inline for (info.options) |o| {
                 model.reach(o.path, out).* = if (self.seen.isSet(o.index)) .command_line else if (self.inherited.isSet(o.index)) .environment else if (self.given.isSet(o.index)) .implied else .default;
             }
@@ -816,6 +825,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         /// Whether the command line gave an option that is given alone, and
         /// that nothing was given beside it.
         fn givenAlone(self: *const Self, st: *State) Error!bool {
+            @setEvalBranchQuota(text.branch_quota);
             inline for (info.options) |o| if (o.meta.alone) if (self.seen.isSet(o.index)) {
                 const other = self.beside(o.index) orelse return true;
                 return st.fail(error.Conflict, .{ .problem = .conflict, .option = "--" ++ o.long, .other = other });
@@ -826,6 +836,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         /// What the command line gave beside the option at `index`, as help
         /// spells it.
         fn beside(self: *const Self, comptime index: usize) ?[]const u8 {
+            @setEvalBranchQuota(text.branch_quota);
             inline for (info.options) |o| {
                 if (o.index != index and self.seen.isSet(o.index)) return "--" ++ o.long;
             }
@@ -841,6 +852,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         }
 
         fn release(self: *Self, st: *State) void {
+            @setEvalBranchQuota(text.branch_quota);
             inline for (info.options ++ info.positionals) |o| {
                 if (o.kind == .list and self.owned.isSet(slot(o))) st.gpa.free(model.reach(o.path, self.out).*);
             }
@@ -848,6 +860,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
 
         /// Whether the command line gave an option that conflicts with `o`.
         fn silenced(self: *Self, comptime o: model.Opt) bool {
+            @setEvalBranchQuota(text.branch_quota);
             inline for (info.parts) |part| inline for (comptime part.specOf().conflicts) |group| {
                 const member = comptime for (group) |f| {
                     if (indexOf(part, f) == o.index) break true;
@@ -865,11 +878,13 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         }
 
         fn conflicts(self: *Self, st: *State) Error!void {
+            @setEvalBranchQuota(text.branch_quota);
             inline for (info.parts) |part| inline for (comptime part.specOf().conflicts) |group| try atMostOne(st, part, group, self.seen);
         }
 
         /// That `set` holds no two options of `group`.
         fn atMostOne(st: *State, comptime part: model.Part, comptime group: anytype, set: std.bit_set.Static(n_options)) Error!void {
+            @setEvalBranchQuota(text.branch_quota);
             var first: ?[]const u8 = null;
             inline for (group) |f| {
                 const o = info.options[comptime indexOf(part, f)];
@@ -897,6 +912,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         /// nor the environment gave the option implied. An implied option
         /// counts as given, so it implies in turn.
         fn implied(self: *Self) void {
+            @setEvalBranchQuota(text.branch_quota);
             const any = comptime for (info.parts) |part| {
                 if (part.specOf().implies.len != 0) break true;
             } else false;
@@ -925,10 +941,12 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         /// group one of its options, or exactly one where they conflict,
         /// whatever gave them.
         fn relations(self: *Self, st: *State) Error!void {
+            @setEvalBranchQuota(text.branch_quota);
             inline for (info.parts) |part| try self.relationsOf(st, part);
         }
 
         fn relationsOf(self: *Self, st: *State, comptime part: model.Part) Error!void {
+            @setEvalBranchQuota(text.branch_quota);
             const rules = comptime part.specOf();
             inline for (rules.requires) |r| {
                 const subject = info.options[comptime indexOf(part, r.option)];

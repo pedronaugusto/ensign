@@ -33,6 +33,7 @@ pub const MarkdownError = Writer.Error || error{
 /// written there, never as markup. The version is left out: a document kept
 /// beside the program would change with each.
 pub fn writeMarkdown(comptime T: type, w: *Writer, options: MarkdownOptions) MarkdownError!void {
+    @setEvalBranchQuota(text.branch_quota);
     const program = options.name orelse model.declared(T).name orelse "program";
     const level = std.math.clamp(options.level, 1, 6);
     var found = false;
@@ -58,6 +59,7 @@ fn Page(comptime c: outline.Command) type {
         const s = info.specOf();
 
         fn write(w: *Writer, program: []const u8, level: u8) Writer.Error!void {
+            @setEvalBranchQuota(text.branch_quota);
             try w.splatByteAll('#', level);
             try w.writeByte(' ');
             try inlineText(w, program, .heading);
