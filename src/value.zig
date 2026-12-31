@@ -3,6 +3,7 @@
 const std = @import("std");
 const text = @import("text.zig");
 const kinds = @import("kinds.zig");
+const model = @import("model.zig");
 const Writer = std.Io.Writer;
 
 /// One value read from its text, or what the text had to be.
@@ -36,6 +37,27 @@ pub fn read(comptime V: type, bytes: []const u8) Read(V) {
         .duration, .size => if (V.parse(bytes)) |v| .{ .value = v } else |err| .{ .refused = Refusals(V).of(err) },
         .custom => if (kinds.Custom(V).parse(bytes)) |v| .{ .value = v } else |err| .{ .refused = kinds.Custom(V).refusal(err) },
         .none => @compileError("ensign: no parser for " ++ @typeName(V)),
+    };
+}
+
+/// Reads one value of `o`: as `read` does, and an enum's also by the aliases
+/// the declaration gives its values, in any case where it says so.
+pub fn readFor(comptime o: model.Opt, bytes: []const u8) Read(o.Value) {
+    if (comptime kinds.of(o.Value) != .enumeration) return read(o.Value, bytes);
+    return if (Spelled(o).map.get(bytes)) |v| .{ .value = v } else .{ .refused = expected(o.Value) };
+}
+
+/// Every word an option reads as a value of its enum.
+fn Spelled(comptime o: model.Opt) type {
+    return struct {
+        const Map = if (o.meta.ignore_case) std.StaticStringMapWithEql(o.Value, std.ascii.eqlIgnoreCase) else std.StaticStringMap(o.Value);
+        const map = blk: {
+            @setEvalBranchQuota(text.branch_quota);
+            const all = model.spellings(o.Value, o.meta);
+            var kvs: [all.len]struct { []const u8, o.Value } = undefined;
+            for (all, 0..) |s, n| kvs[n] = .{ s.word, @field(o.Value, s.tag) };
+            break :blk Map.initComptime(kvs);
+        };
     };
 }
 
@@ -157,10 +179,10 @@ pub fn enumIndex(comptime E: type, v: E) usize {
     unreachable; // unreachable: an exhaustive switch over the tags of E, which every value of E is one of
 }
 
-/// The nearest enum spelling to a mistyped one.
-pub fn suggest(comptime E: type, typed: []const u8) ?[]const u8 {
+/// The nearest word an enum option shows to a mistyped one.
+pub fn suggest(comptime o: model.Opt, typed: []const u8) ?[]const u8 {
     var nearest: text.Nearest = .{ .typed = typed };
-    inline for (comptime names(E)) |name| nearest.consider(name);
+    inline for (comptime model.spellings(o.Value, o.meta)) |s| if (s.alias != .hidden) nearest.consider(s.word);
     return nearest.best;
 }
 
@@ -236,7 +258,6 @@ test "values" {
     try std.testing.expectEqual(@as(?Color, null), parse(Color, "Auto"));
     try std.testing.expectEqualStrings("an integer from 0 to 255", expected(u8));
     try std.testing.expectEqualStrings("one of auto, always-on", expected(Color));
-    try std.testing.expectEqualStrings("always-on", suggest(Color, "alway-on").?);
     var buffer: [64]u8 = undefined;
     var w: Writer = .fixed(&buffer);
     try write(f64, &w, 0.1);

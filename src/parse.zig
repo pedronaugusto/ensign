@@ -183,6 +183,8 @@ fn defaults(comptime T: type) T {
     inline for (fields.field_names, fields.field_types, fields.field_attrs) |name, F, attrs| {
         if (attrs.defaultValue(F)) |d| {
             @field(out, name) = d;
+        } else if (comptime spec.isShared(F)) {
+            @field(out, name) = defaults(F);
         } else if (@typeInfo(F) == .optional) {
             @field(out, name) = null;
         }
@@ -194,7 +196,7 @@ fn defaults(comptime T: type) T {
 pub fn free(comptime T: type, gpa: Allocator, v: *const T) void {
     const i = comptime model.info(T);
     inline for (i.options ++ i.positionals) |o| {
-        if (o.kind == .list) freeList(o, gpa, @field(v, o.field));
+        if (o.kind == .list) freeList(o, gpa, model.reach(o.path, v).*);
     }
     freeCommand(T, gpa, v);
 }
@@ -309,7 +311,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 if (o.kind != .list) continue;
                 const L = std.ArrayList(o.Value);
                 const empty: L = .empty;
-                field_names = field_names ++ .{o.field};
+                field_names = field_names ++ .{o.key};
                 types = types ++ .{L};
                 attrs = attrs ++ .{std.lang.Type.Struct.FieldAttributes{ .default_value_ptr = &empty }};
             }
@@ -559,24 +561,24 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 .flag => {
                     if (negated) {
                         if (attached) |a| return st.fail(error.UnexpectedValue, .{ .problem = .unexpected_value, .option = spelled, .value = a });
-                        @field(self.out, o.field) = false;
+                        model.reach(o.path, self.out).* = false;
                     } else if (attached) |a| {
-                        @field(self.out, o.field) = value.boolean(a) orelse return invalid(st, o, a, null);
-                    } else @field(self.out, o.field) = true;
+                        model.reach(o.path, self.out).* = value.boolean(a) orelse return invalid(st, o, a, null);
+                    } else model.reach(o.path, self.out).* = true;
                 },
                 .count => {
                     if (attached) |a| return st.fail(error.UnexpectedValue, .{ .problem = .unexpected_value, .option = spelled, .value = a });
-                    @field(self.out, o.field) +|= 1;
+                    model.reach(o.path, self.out).* +|= 1;
                 },
-                .several => @field(self.out, o.field) = try several(st, cursor, o, attached),
+                .several => model.reach(o.path, self.out).* = try several(st, cursor, o, attached),
                 .single, .list => {
                     if (o.bare) if (attached == null) {
-                        @field(self.out, o.field) = comptime info.bareValue(o);
+                        model.reach(o.path, self.out).* = comptime info.bareValue(o);
                         return;
                     };
                     const bytes = attached orelse cursor.next() orelse return missingValue(st, o);
                     if (o.kind == .single) {
-                        @field(self.out, o.field) = try one(st, o, bytes, null);
+                        model.reach(o.path, self.out).* = try one(st, o, bytes, null);
                     } else try self.append(st, o, bytes, null);
                 },
             }
@@ -613,7 +615,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         }
 
         fn one(st: *State, comptime o: model.Opt, bytes: []const u8, env: ?[]const u8) Error!o.Value {
-            return switch (value.read(o.Value, bytes)) {
+            return switch (value.readFor(o, bytes)) {
                 .value => |v| v,
                 .refused => |expected| refuse(st, o, bytes, env, expected),
             };
@@ -624,12 +626,12 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         }
 
         fn refuse(st: *State, comptime o: model.Opt, bytes: []const u8, env: ?[]const u8, expected: []const u8) Error {
-            const suggestion = if (comptime o.kind != .flag and kinds.of(o.Value) == .enumeration) value.suggest(o.Value, bytes) else null;
+            const suggestion = if (comptime o.kind != .flag and kinds.of(o.Value) == .enumeration) value.suggest(o, bytes) else null;
             return st.fail(error.InvalidValue, .{ .problem = .invalid_value, .option = display(o), .value = bytes, .expected = expected, .env = env, .suggestion = suggestion });
         }
 
         fn append(self: *Self, st: *State, comptime o: model.Opt, bytes: []const u8, env: ?[]const u8) Error!void {
-            const list = &@field(self.lists, o.field);
+            const list = &@field(self.lists, o.key);
             if (o.meta.delimiter) |d| {
                 var parts = std.mem.splitScalar(u8, bytes, d);
                 while (parts.next()) |part| try list.append(st.gpa, try one(st, o, part, env));
@@ -658,7 +660,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                     if (p.kind == .list) {
                         try self.append(st, p, arg, null);
                     } else {
-                        @field(self.out, p.field) = try one(st, p, arg, null);
+                        model.reach(p.path, self.out).* = try one(st, p, arg, null);
                         self.positional += 1;
                     }
                 },
@@ -719,8 +721,8 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             st.page = &Pg.page;
             errdefer self.release(st);
             inline for (info.options ++ info.positionals) |o| {
-                if (o.kind == .list and @field(self.lists, o.field).items.len != 0) {
-                    @field(self.out, o.field) = try @field(self.lists, o.field).toOwnedSlice(st.gpa);
+                if (o.kind == .list and @field(self.lists, o.key).items.len != 0) {
+                    model.reach(o.path, self.out).* = try @field(self.lists, o.key).toOwnedSlice(st.gpa);
                     self.owned.set(slot(o));
                     if (!o.positional) self.given.set(o.index);
                 }
@@ -750,11 +752,11 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         /// subcommand, where one was given, is said already.
         fn trace(self: *const Self, out: *origin.Origins(C)) void {
             inline for (info.options) |o| {
-                @field(out, o.field) = if (self.seen.isSet(o.index)) .command_line else if (self.inherited.isSet(o.index)) .environment else if (self.given.isSet(o.index)) .implied else .default;
+                model.reach(o.path, out).* = if (self.seen.isSet(o.index)) .command_line else if (self.inherited.isSet(o.index)) .environment else if (self.given.isSet(o.index)) .implied else .default;
             }
             inline for (info.positionals) |p| {
                 const has = if (p.kind == .list) self.owned.isSet(slot(p)) else self.positional > p.index;
-                @field(out, p.field) = if (has) .command_line else .default;
+                model.reach(p.path, out).* = if (has) .command_line else .default;
             }
             if (info.commands) |c| if (!self.chose) {
                 @field(out, c.field) = null;
@@ -767,40 +769,37 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
 
         fn release(self: *Self, st: *State) void {
             inline for (info.options ++ info.positionals) |o| {
-                if (o.kind == .list and self.owned.isSet(slot(o))) st.gpa.free(@field(self.out, o.field));
+                if (o.kind == .list and self.owned.isSet(slot(o))) st.gpa.free(model.reach(o.path, self.out).*);
             }
         }
 
         /// Whether the command line gave an option that conflicts with `o`.
         fn silenced(self: *Self, comptime o: model.Opt) bool {
-            inline for (s.conflicts) |group| {
+            inline for (info.parts) |part| inline for (comptime part.specOf().conflicts) |group| {
                 const member = comptime for (group) |f| {
-                    if (std.mem.eql(u8, @tagName(f), o.field)) break true;
+                    if (indexOf(part, f) == o.index) break true;
                 } else false;
                 if (member) inline for (group) |f| {
-                    if (self.seen.isSet(comptime indexOf(@tagName(f)))) return true;
+                    if (self.seen.isSet(comptime indexOf(part, f))) return true;
                 };
-            }
+            };
             return false;
         }
 
-        fn indexOf(comptime field: []const u8) usize {
-            @setEvalBranchQuota(text.branch_quota);
-            for (info.options) |o| {
-                if (std.mem.eql(u8, o.field, field)) return o.index;
-            }
-            unreachable; // unreachable: model.validate checked that conflicts name options
+        /// The position of the option a relation of `part` names.
+        fn indexOf(comptime part: model.Part, comptime f: anytype) usize {
+            return info.option(part, @tagName(f)).index;
         }
 
         fn conflicts(self: *Self, st: *State) Error!void {
-            inline for (s.conflicts) |group| try atMostOne(st, group, self.seen);
+            inline for (info.parts) |part| inline for (comptime part.specOf().conflicts) |group| try atMostOne(st, part, group, self.seen);
         }
 
         /// That `set` holds no two options of `group`.
-        fn atMostOne(st: *State, comptime group: anytype, set: std.bit_set.Static(n_options)) Error!void {
+        fn atMostOne(st: *State, comptime part: model.Part, comptime group: anytype, set: std.bit_set.Static(n_options)) Error!void {
             var first: ?[]const u8 = null;
             inline for (group) |f| {
-                const o = info.options[comptime indexOf(@tagName(f))];
+                const o = info.options[comptime indexOf(part, f)];
                 if (set.isSet(o.index)) {
                     if (first) |other| return st.fail(error.Conflict, .{ .problem = .conflict, .option = other, .other = "--" ++ o.long });
                     first = "--" ++ o.long;
@@ -808,11 +807,11 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             }
         }
 
-        /// Whether one conflict group holds every option of the required
-        /// `group`, which then takes exactly one.
-        fn exclusive(comptime group: anytype) bool {
+        /// Whether one conflict group of `part` holds every option of the
+        /// required `group`, which then takes exactly one.
+        fn exclusive(comptime part: model.Part, comptime group: anytype) bool {
             @setEvalBranchQuota(text.branch_quota);
-            for (s.conflicts) |conflict| {
+            for (part.specOf().conflicts) |conflict| {
                 const held = for (group) |f| {
                     if (std.mem.findScalar(@TypeOf(f), conflict, f) == null) break false;
                 } else true;
@@ -825,24 +824,27 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         /// nor the environment gave the option implied. An implied option
         /// counts as given, so it implies in turn.
         fn implied(self: *Self) void {
-            if (s.implies.len == 0) return;
+            const any = comptime for (info.parts) |part| {
+                if (part.specOf().implies.len != 0) break true;
+            } else false;
+            if (!any) return;
             var changed = true;
             while (changed) {
                 changed = false;
-                inline for (s.implies) |rule| {
-                    if (self.given.isSet(comptime indexOf(@tagName(rule.option)))) {
+                inline for (info.parts) |part| inline for (comptime part.specOf().implies) |rule| {
+                    if (self.given.isSet(comptime indexOf(part, rule.option))) {
                         inline for (comptime @typeInfo(@TypeOf(rule.sets)).@"struct".field_names) |name| {
                             if (comptime @field(rule.sets, name) != null) {
-                                const at = comptime indexOf(name);
+                                const at = comptime info.option(part, name).index;
                                 if (!self.given.isSet(at)) {
-                                    @field(self.out, name) = comptime @field(rule.sets, name).?;
+                                    @field(model.reach(part.path, self.out), name) = comptime @field(rule.sets, name).?;
                                     self.given.set(at);
                                     changed = true;
                                 }
                             }
                         }
                     }
-                }
+                };
             }
         }
 
@@ -850,43 +852,48 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         /// group one of its options, or exactly one where they conflict,
         /// whatever gave them.
         fn relations(self: *Self, st: *State) Error!void {
-            inline for (s.requires) |r| {
-                const subject = info.options[comptime indexOf(@tagName(r.option))];
-                if (self.given.isSet(subject.index) and value.holds(C, self.out, r.when)) inline for (r.needs) |f| {
-                    const need = info.options[comptime indexOf(@tagName(f))];
+            inline for (info.parts) |part| try self.relationsOf(st, part);
+        }
+
+        fn relationsOf(self: *Self, st: *State, comptime part: model.Part) Error!void {
+            const rules = comptime part.specOf();
+            inline for (rules.requires) |r| {
+                const subject = info.options[comptime indexOf(part, r.option)];
+                if (self.given.isSet(subject.index) and value.holds(part.T, model.reach(part.path, self.out), r.when)) inline for (r.needs) |f| {
+                    const need = info.options[comptime indexOf(part, f)];
                     if (!self.given.isSet(need.index))
-                        return st.fail(error.MissingOption, .{ .problem = .required_by, .option = comptime outline.spelledWithValue(need), .other = comptime outline.spaced(outline.condition(info, r)), .env = need.meta.env });
+                        return st.fail(error.MissingOption, .{ .problem = .required_by, .option = comptime outline.spelledWithValue(need), .other = comptime outline.spaced(outline.condition(info, part, r)), .env = need.meta.env });
                 };
             }
-            inline for (s.required_groups) |group| {
+            inline for (rules.required_groups) |group| {
                 const any = blk: {
-                    inline for (group) |f| if (self.given.isSet(comptime indexOf(@tagName(f)))) break :blk true;
+                    inline for (group) |f| if (self.given.isSet(comptime indexOf(part, f))) break :blk true;
                     break :blk false;
                 };
-                if (!any) return st.fail(error.MissingOption, .{ .problem = .missing_one, .expected = comptime groupList(group) });
-                if (comptime exclusive(group)) try atMostOne(st, group, self.given);
+                if (!any) return st.fail(error.MissingOption, .{ .problem = .missing_one, .expected = comptime groupList(part, group) });
+                if (comptime exclusive(part, group)) try atMostOne(st, part, group, self.given);
             }
         }
 
-        fn groupList(comptime group: anytype) []const u8 {
+        fn groupList(comptime part: model.Part, comptime group: anytype) []const u8 {
             var out: []const u8 = "";
-            for (group, 0..) |f, n| out = out ++ (if (n == 0) "" else ", ") ++ "'--" ++ info.options[indexOf(@tagName(f))].long ++ "'";
+            for (group, 0..) |f, n| out = out ++ (if (n == 0) "" else ", ") ++ "'--" ++ info.options[indexOf(part, f)].long ++ "'";
             return out;
         }
 
         fn fromEnv(self: *Self, st: *State, comptime o: model.Opt, name: []const u8, bytes: []const u8) Error!void {
             switch (o.kind) {
-                .flag => @field(self.out, o.field) = value.boolean(bytes) orelse return invalid(st, o, bytes, name),
-                .count => @field(self.out, o.field) = value.parse(o.Field, bytes) orelse return invalid(st, o, bytes, name),
-                .single => @field(self.out, o.field) = try one(st, o, bytes, name),
+                .flag => model.reach(o.path, self.out).* = value.boolean(bytes) orelse return invalid(st, o, bytes, name),
+                .count => model.reach(o.path, self.out).* = value.parse(o.Field, bytes) orelse return invalid(st, o, bytes, name),
+                .single => model.reach(o.path, self.out).* = try one(st, o, bytes, name),
                 .several => {
                     var all: [o.count]o.Value = undefined;
                     try split(st, o, bytes, name, &all);
-                    @field(self.out, o.field) = all;
+                    model.reach(o.path, self.out).* = all;
                 },
                 .list => {
                     try self.append(st, o, bytes, name);
-                    @field(self.out, o.field) = try @field(self.lists, o.field).toOwnedSlice(st.gpa);
+                    model.reach(o.path, self.out).* = try @field(self.lists, o.key).toOwnedSlice(st.gpa);
                     self.owned.set(slot(o));
                 },
             }

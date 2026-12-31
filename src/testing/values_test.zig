@@ -29,6 +29,45 @@ const T = struct {
     } };
 };
 
+test "an enum's value is read by its aliases, and in any case where the declaration says so" {
+    const When = enum { auto, always, not_ever };
+    const C = struct {
+        color: When = .auto,
+        modes: []const When = &.{},
+        pub const spec: ensign.Spec(@This()) = .{ .options = .{
+            .color = .{
+                .env = "COLOR",
+                .ignore_case = true,
+                .values = &.{ .{ .name = "always", .help = "Even into a file", .aliases = &.{"yes"} }, .{ .name = "not-ever", .aliases = &.{"never"}, .hidden_aliases = &.{"off"} } },
+            },
+            .modes = .{ .positional = true, .values = &.{.{ .name = "always", .aliases = &.{"yes"} }} },
+        } };
+    };
+    for ([_]struct { []const u8, When }{ .{ "always", .always }, .{ "YES", .always }, .{ "Never", .not_ever }, .{ "OFF", .not_ever }, .{ "Not_Ever", .not_ever }, .{ "AUTO", .auto } }) |case| {
+        const v = try support.parsed(C, &.{ "--color", case[0] });
+        try std.testing.expectEqual(case[1], v.color);
+    }
+    var environ = try support.environ(&.{.{ "COLOR", "Yes" }});
+    defer environ.deinit();
+    try std.testing.expectEqual(When.always, (try support.parsedWith(C, &.{}, .{ .environ = &environ })).color);
+    // Each option says it for itself: these are read in one case.
+    const v = try support.parsed(C, &.{ "yes", "auto" });
+    defer ensign.free(C, std.testing.allocator, &v);
+    try std.testing.expectEqualSlices(When, &.{ .always, .auto }, v.modes);
+    try support.fails(C, &.{"YES"}, error.InvalidValue, "program: invalid value 'YES' for '[MODES]...': expected one of auto, always, not-ever");
+    // A name that is shown nowhere is not advice.
+    try support.fails(C, &.{"--color=neve"}, error.InvalidValue, "program: invalid value 'neve' for '--color': expected one of auto, always, not-ever; did you mean 'never'?");
+    try support.fails(C, &.{"--color=offf"}, error.InvalidValue, "program: invalid value 'offf' for '--color': expected one of auto, always, not-ever");
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const args = try ensign.render(C, arena.allocator(), .{ .color = .not_ever });
+    try std.testing.expectEqualStrings("--color=not-ever", args[0]);
+    var buffer: [2048]u8 = undefined;
+    const page = try support.helpPage(C, &.{"--help"}, 80, &buffer);
+    for ([_][]const u8{ "always, yes: Even into a file", "not-ever, never\n" }) |line| try std.testing.expect(std.mem.find(u8, page, line) != null);
+    try std.testing.expect(std.mem.find(u8, page, "off") == null);
+}
+
 test "defaults stand when nothing is given" {
     const v = try support.parsed(T, &.{});
     defer ensign.free(T, std.testing.allocator, &v);

@@ -21,9 +21,43 @@ pub const Kind = enum {
     several,
 };
 
+/// The type of what `path` leads to from what a pointer of type `P` points at.
+fn Reached(comptime P: type, comptime path: []const [:0]const u8) type {
+    var T = @typeInfo(P).pointer.child;
+    for (path) |name| T = @FieldType(T, name);
+    return if (@typeInfo(P).pointer.attrs.@"const") *const T else *T;
+}
+
+/// The field `path` leads to from `base`, a pointer to a struct.
+pub inline fn reach(comptime path: []const [:0]const u8, base: anytype) Reached(@TypeOf(base), path) {
+    if (path.len == 0) return base;
+    return reach(path[1..], &@field(base, path[0]));
+}
+
+/// A struct whose fields are among a command's: its own arguments, or a
+/// struct of options it holds, however deep. Its declaration has the
+/// relations between them.
+pub const Part = struct {
+    T: type,
+    /// The fields that lead to it from the command's arguments.
+    path: []const [:0]const u8,
+    /// What stands before a field's name in `Opt.key`: "" or "db.".
+    before: []const u8,
+
+    pub fn specOf(comptime p: Part) spec.Spec(p.T) {
+        return declared(p.T).*;
+    }
+};
+
 /// One field of a command, an option or a positional.
 pub const Opt = struct {
+    /// The struct that has the field: the command's arguments, or one of options they hold.
+    Owner: type,
     field: [:0]const u8,
+    /// The fields that lead to it from the command's arguments, its own last.
+    path: []const [:0]const u8,
+    /// `path` with a `.` between: how the command's relations name it.
+    key: [:0]const u8,
     /// Its position among the command's options, or among its positionals.
     index: usize,
     /// The primary long name without dashes; empty for a positional.
@@ -76,10 +110,9 @@ pub const Opt = struct {
         var out: []const spec.Value = &.{};
         for (@typeInfo(o.Value).@"enum".field_names) |tag| {
             const name = text.dashed(tag);
-            const help = for (o.meta.values) |v| {
-                if (std.mem.eql(u8, v.name, name)) break v.help;
-            } else "";
-            out = out ++ .{spec.Value{ .name = name, .help = help }};
+            out = out ++ .{for (o.meta.values) |v| {
+                if (std.mem.eql(u8, v.name, name)) break v;
+            } else spec.Value{ .name = name }};
         }
         return out;
     }
@@ -153,6 +186,8 @@ pub const Info = struct {
     options: []const Opt,
     positionals: []const Opt,
     commands: ?Subs,
+    /// The command's arguments, then each struct of options they hold.
+    parts: []const Part,
 
     pub fn specOf(comptime i: Info) spec.Spec(i.T) {
         return declared(i.T).*;
@@ -160,7 +195,21 @@ pub const Info = struct {
 
     /// The value `o` takes when it is given without one; `o.bare` holds.
     pub fn bareValue(comptime i: Info, comptime o: Opt) o.Field {
-        return @field(i.specOf().bare, o.field).?;
+        comptime std.debug.assert(o.bare);
+        _ = i;
+        return @field(declared(o.Owner).bare, o.field).?;
+    }
+
+    /// The option a relation of `part` names, which `validate` has seen is one.
+    pub fn option(comptime i: Info, comptime part: Part, comptime field: []const u8) Opt {
+        @setEvalBranchQuota(text.branch_quota);
+        return i.find(part, field) orelse unreachable; // unreachable: `validate` checked that relations name options
+    }
+
+    fn find(comptime i: Info, comptime part: Part, comptime field: []const u8) ?Opt {
+        const key = part.before ++ field;
+        for (i.options) |o| if (std.mem.eql(u8, o.key, key)) return o;
+        return null;
     }
 
     /// The subcommand that prints help, where the command declares one.
@@ -211,25 +260,99 @@ pub fn info(comptime T: type) Info {
     return comptime blk: {
         @setEvalBranchQuota(text.branch_quota);
         if (@typeInfo(T) != .@"struct") @compileError("ensign: a command's arguments are a struct, not " ++ @typeName(T));
-        const s = declared(T);
-        const fields = @typeInfo(T).@"struct";
-        var options: []const Opt = &.{};
-        var positionals: []const Opt = &.{};
-        var commands: ?Subs = null;
-        for (fields.field_names, fields.field_types, fields.field_attrs) |name, F, attrs| {
-            if (spec.isCommands(F)) {
-                if (commands != null) @compileError("ensign: " ++ @typeName(T) ++ " has two subcommand fields; a command has at most one");
-                commands = subsOf(T, name, F, attrs, s);
-                continue;
-            }
-            const meta = @field(s.options, name);
-            const o = option(T, name, F, attrs, meta, if (meta.positional) positionals.len else options.len, @field(s.bare, name) != null);
-            if (meta.positional) positionals = positionals ++ .{o} else options = options ++ .{o};
-        }
-        const result: Info = .{ .T = T, .options = options, .positionals = positionals, .commands = commands };
-        validate(result);
-        break :blk result;
+        var result: Info = .{ .T = T, .options = &.{}, .positionals = &.{}, .commands = null, .parts = &.{} };
+        gather(&result, .{ .T = T, .path = &.{}, .before = "" }, .{}, null);
+        const final = result;
+        validate(final);
+        break :blk final;
     };
+}
+
+/// Adds the fields of `part` to `out`, spelled as `how` says. `held` is the
+/// struct's own default, where the field that holds it gives one: its
+/// fields' defaults are in it.
+fn gather(comptime out: *Info, comptime part: Part, comptime how: spec.Shared, comptime held: ?part.T) void {
+    const T = part.T;
+    const s = declared(T);
+    const fields = @typeInfo(T).@"struct";
+    if (part.path.len != 0) checkShared(T, s.*);
+    out.parts = out.parts ++ .{part};
+    for (fields.field_names, fields.field_types, fields.field_attrs) |name, F, given| {
+        if (spec.isCommands(F)) {
+            if (part.path.len != 0) @compileError("ensign: " ++ @typeName(T) ++ "." ++ name ++ ": a struct of options holds no subcommands; put the field in the command");
+            if (out.commands != null) @compileError("ensign: " ++ @typeName(T) ++ " has two subcommand fields; a command has at most one");
+            out.commands = subsOf(T, name, F, given, s);
+            continue;
+        }
+        var attrs = given;
+        if (held) |h| {
+            const Stands = struct { value: F = @field(h, name) };
+            attrs.default_value_ptr = @typeInfo(Stands).@"struct".field_attrs[0].default_value_ptr;
+        }
+        const path = part.path ++ .{name};
+        if (spec.isShared(F)) {
+            const inner: spec.Shared = @field(s.options, name);
+            gather(out, .{ .T = F, .path = path, .before = part.before ++ name ++ "." }, .{
+                .prefix = how.prefix ++ inner.prefix,
+                .env_prefix = how.env_prefix ++ inner.env_prefix,
+                .section = inner.section orelse how.section,
+            }, attrs.defaultValue(F));
+            continue;
+        }
+        const meta: spec.Option = @field(s.options, name);
+        const place: Place = .{ .path = path, .key = part.before ++ name, .index = if (meta.positional) out.positionals.len else out.options.len };
+        const o = option(T, name, F, attrs, meta, how, place, @field(s.bare, name) != null);
+        if (meta.positional) out.positionals = out.positionals ++ .{o} else out.options = out.options ++ .{o};
+    }
+}
+
+/// Where a field stands among a command's.
+const Place = struct { path: []const [:0]const u8, key: [:0]const u8, index: usize };
+
+/// That `s`, the declaration of a struct of options, says nothing that is a
+/// command's to say.
+fn checkShared(comptime T: type, comptime s: spec.Spec(T)) void {
+    const none: spec.Spec(T) = .{};
+    const said: ?[]const u8 = if (s.name != null) "name" else if (s.version != null) "version" else if (s.about.len != 0) "about" else if (s.description.len != 0) "description" else if (s.groups.len != 0) "groups" else if (s.examples.len != 0) "examples" else if (s.sections.len != 0) "sections" else if (s.help_command != null) "help_command" else if (s.argument_files != null) "argument_files" else if (!sameFlag(s.help, none.help)) "help" else if (!sameFlag(s.version_flag, none.version_flag)) "version_flag" else null;
+    if (said) |field| @compileError("ensign: " ++ @typeName(T) ++ ": ." ++ field ++ " is a command's to say; a struct of options spells options and gives their relations");
+}
+
+/// A word the command line gives for a value of an enum.
+pub const Spelling = struct {
+    word: []const u8,
+    tag: [:0]const u8,
+    /// A name the value has beside its own.
+    alias: enum { no, shown, hidden } = .no,
+};
+
+/// Every word read as a value of `E`: each tag as it is and with `_` written
+/// `-`, then the aliases `meta` gives.
+pub fn spellings(comptime E: type, comptime meta: spec.Option) []const Spelling {
+    @setEvalBranchQuota(text.branch_quota);
+    var out: []const Spelling = &.{};
+    for (@typeInfo(E).@"enum".field_names) |tag| {
+        const name = text.dashed(tag);
+        out = out ++ .{Spelling{ .word = name, .tag = tag }};
+        if (!std.mem.eql(u8, name, tag)) out = out ++ .{Spelling{ .word = tag, .tag = tag, .alias = .hidden }};
+        for (meta.values) |v| if (std.mem.eql(u8, v.name, name)) {
+            for (v.aliases) |word| out = out ++ .{Spelling{ .word = word, .tag = tag, .alias = .shown }};
+            for (v.hidden_aliases) |word| out = out ++ .{Spelling{ .word = word, .tag = tag, .alias = .hidden }};
+        };
+    }
+    return out;
+}
+
+fn sameFlag(comptime a: ?spec.Flag, comptime b: ?spec.Flag) bool {
+    if (a == null or b == null) return a == null and b == null;
+    return std.mem.eql(u8, a.?.long, b.?.long) and a.?.short == b.?.short;
+}
+
+/// Each name with `prefix` before it.
+fn prefixed(comptime prefix: []const u8, comptime names: []const []const u8) []const []const u8 {
+    if (prefix.len == 0) return names;
+    var out: []const []const u8 = &.{};
+    for (names) |name| out = out ++ .{prefix ++ name};
+    return out;
 }
 
 fn subsOf(comptime T: type, comptime field: [:0]const u8, comptime F: type, comptime attrs: anytype, comptime s: anytype) Subs {
@@ -259,12 +382,26 @@ fn subsOf(comptime T: type, comptime field: [:0]const u8, comptime F: type, comp
     return .{ .field = field, .Union = U, .optional = optional, .list = list };
 }
 
-fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, comptime attrs: anytype, comptime meta: spec.Option, comptime index: usize, comptime bare: bool) Opt {
+fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, comptime attrs: anytype, comptime written: spec.Option, comptime how: spec.Shared, comptime place: Place, comptime bare: bool) Opt {
     const where = @typeName(T) ++ "." ++ name;
+    // The name before the prefix is what the value is called.
+    const own = if (written.positional) name else written.long orelse text.dashed(name);
+    var spelled = written;
+    if (!written.positional) {
+        spelled.long = how.prefix ++ own;
+        spelled.aliases = prefixed(how.prefix, written.aliases);
+        spelled.hidden_aliases = prefixed(how.prefix, written.hidden_aliases);
+        if (how.prefix.len != 0) spelled.short = null;
+        if (written.env) |env| spelled.env = how.env_prefix ++ env;
+    }
+    if (written.section == null) spelled.section = how.section;
+    const meta = spelled;
+    const names_none = written.long == null and written.short == null;
     const has_default = attrs.default_value_ptr != null;
     const aliases = meta.aliases ++ meta.hidden_aliases;
     const Child = spec.Unwrapped(F);
     const optional = Child != F;
+    if (optional and spec.isShared(Child)) @compileError("ensign: " ++ where ++ " holds a struct of options, which is always there; make its fields optional");
     if (optional and @typeInfo(Child) == .optional) @compileError("ensign: " ++ where ++ ": nested optionals mean nothing on a command line");
     var kind: Kind = .single;
     var Value = Child;
@@ -295,7 +432,7 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
         kind = .count;
     }
     if (kind != .flag and kind != .count) checkValue(where, Value);
-    checkValues(where, Value, kind, meta.values);
+    checkValues(where, Value, kind, meta);
     if (meta.delimiter != null and kind != .list and kind != .several) @compileError("ensign: " ++ where ++ ": a delimiter separates several values, and the field holds one; make it a list or an array");
     if (meta.raw) {
         if (!meta.positional or kind != .list or kinds.of(Value) != .text) @compileError("ensign: " ++ where ++ ": raw arguments are a positional list of text, []const []const u8");
@@ -303,11 +440,11 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
     }
     if (meta.positional) {
         if (kind == .flag or kind == .count) @compileError("ensign: " ++ where ++ ": a positional takes a value; a flag or count cannot be one");
-        if (meta.short != null or meta.long != null or aliases.len != 0) @compileError("ensign: " ++ where ++ ": a positional has no option names");
+        if (!names_none or aliases.len != 0) @compileError("ensign: " ++ where ++ ": a positional has no option names");
         if (meta.global or meta.env != null) @compileError("ensign: " ++ where ++ ": a positional cannot be global or read the environment");
     }
     if (bare and (kind != .single or meta.positional)) @compileError("ensign: " ++ where ++ ": .bare gives an option of one value the value it takes without one; this field is " ++ if (meta.positional) "a positional" else if (kind == .list) "a list" else if (kind == .several) "an array" else "no option with a value");
-    const long = if (meta.positional) "" else meta.long orelse text.dashed(name);
+    const long = if (meta.positional) "" else meta.long.?;
     if (!meta.positional) {
         checkName(T, long, "option");
         for (aliases) |alias| checkName(T, alias, "option alias");
@@ -316,8 +453,11 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
         }
     }
     return .{
+        .Owner = T,
         .field = name,
-        .index = index,
+        .path = place.path,
+        .key = place.key,
+        .index = place.index,
         .long = long,
         .aliases = aliases,
         .short = meta.short,
@@ -330,7 +470,7 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
         .positional = meta.positional,
         .meta = meta,
         .attrs = attrs,
-        .value_name = meta.value_name orelse text.upper(if (meta.positional) name else long),
+        .value_name = meta.value_name orelse text.upper(own),
         .shows_negation = kind == .flag and meta.negatable and (optional or (has_default and attrs.defaultValue(F).? == true)),
         .bare = bare,
     };
@@ -359,17 +499,25 @@ fn checkValue(comptime where: []const u8, comptime V: type) void {
     }
 }
 
-/// That each value given help is one the enum has, named once.
-fn checkValues(comptime where: []const u8, comptime V: type, comptime kind: Kind, comptime described: []const spec.Value) void {
-    if (described.len == 0) return;
-    if (kind == .flag or kind == .count or kinds.of(V) != .enumeration) @compileError("ensign: " ++ where ++ ": .values describes the values of an enum, and the field takes none");
+/// That each value given help is one the enum has, named once, and that every
+/// word is read as one value.
+fn checkValues(comptime where: []const u8, comptime V: type, comptime kind: Kind, comptime meta: spec.Option) void {
+    const described = meta.values;
+    if (described.len == 0 and !meta.ignore_case) return;
+    if (kind == .flag or kind == .count or kinds.of(V) != .enumeration) @compileError("ensign: " ++ where ++ (if (described.len != 0) ": .values describes the values of an enum, and the field takes none" else ": .ignore_case is for the values of an enum, and the field takes none"));
     for (described, 0..) |v, n| {
         for (described[0..n]) |seen| if (std.mem.eql(u8, seen.name, v.name)) @compileError("ensign: " ++ where ++ ": .values describes " ++ v.name ++ " twice");
         const known = for (@typeInfo(V).@"enum".field_names) |tag| {
             if (std.mem.eql(u8, text.dashed(tag), v.name)) break true;
         } else false;
         if (!known) @compileError("ensign: " ++ where ++ ": .values describes " ++ v.name ++ ", which is no value of " ++ @typeName(V));
+        for (v.aliases ++ v.hidden_aliases) |alias| checkName(V, alias, "enum value alias");
     }
+    const all = spellings(V, meta);
+    for (all, 0..) |a, n| for (all[0..n]) |b| {
+        if (if (meta.ignore_case) std.ascii.eqlIgnoreCase(a.word, b.word) else std.mem.eql(u8, a.word, b.word))
+            @compileError("ensign: " ++ where ++ ": '" ++ a.word ++ "' is read as " ++ text.dashed(b.tag) ++ " and as " ++ text.dashed(a.tag));
+    };
 }
 
 /// A name the command line spells: a letter or digit, then letters, digits,
@@ -390,7 +538,7 @@ fn checkSections(comptime i: Info) void {
         if (group.heading.len == 0) @compileError("ensign: " ++ where ++ ": a group has no heading");
         for (groups[0..n]) |seen| if (std.mem.eql(u8, seen.heading, group.heading)) @compileError("ensign: " ++ where ++ ": the group " ++ group.heading ++ " is declared twice");
     }
-    for (i.options ++ i.positionals) |o| if (o.meta.section) |section| checkSection(i, o.field, section);
+    for (i.options ++ i.positionals) |o| if (o.meta.section) |section| checkSection(i, o.key, section);
     if (i.helpCommand()) |h| {
         if (h.meta.section) |section| checkSection(i, h.name, section);
         checkApart(i, h.name, h.meta.section orelse "Commands");
@@ -423,7 +571,7 @@ fn checkSection(comptime i: Info, comptime name: []const u8, comptime section: [
 
 fn validate(comptime i: Info) void {
     checkSections(i);
-    const s = i.specOf();
+    for (i.parts) |part| checkRelations(i, part);
     const where = @typeName(i.T);
     // Every long name and short once, the built-in flags included.
     var longs: []const []const u8 = &.{};
@@ -458,26 +606,27 @@ fn validate(comptime i: Info) void {
         if (!p.required) optional_seen = true;
     }
     if (i.commands != null and i.positionals.len != 0) @compileError("ensign: " ++ where ++ ": a command with subcommands takes no positionals");
+    checkOwn(i);
+}
+
+/// That each relation `part` declares names options, and asks for something.
+fn checkRelations(comptime i: Info, comptime part: Part) void {
+    const s = part.specOf();
+    const where = @typeName(part.T);
     for (s.conflicts) |group| {
         if (group.len < 2) @compileError("ensign: " ++ where ++ ": a conflict names at least two options");
-        for (group) |f| {
-            const name = @tagName(f);
-            const ok = for (i.options) |o| {
-                if (std.mem.eql(u8, o.field, name)) break true;
-            } else false;
-            if (!ok) @compileError("ensign: " ++ where ++ ": conflicts name options, and " ++ name ++ " is none");
-        }
+        for (group) |f| _ = optionNamed(i, part, @tagName(f), "conflicts");
     }
     for (s.requires) |r| {
-        const subject = optionNamed(i, r.option, "requires");
+        const subject = optionNamed(i, part, @tagName(r.option), "requires");
         if (r.needs.len == 0) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " requires nothing; name what it needs");
         for (r.needs) |f| {
-            const need = optionNamed(i, f, "requires");
-            if (std.mem.eql(u8, need.field, subject.field)) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " requires itself");
+            const need = optionNamed(i, part, @tagName(f), "requires");
+            if (need.index == subject.index) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " requires itself");
         }
         for (@typeInfo(@TypeOf(r.when)).@"struct".field_names) |name| {
             if (@field(r.when, name) == null) continue;
-            const o = optionNamed(i, @field(spec.Field(i.T), name), "requires");
+            const o = optionNamed(i, part, name, "requires");
             if (o.kind == .list) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " requires others when --" ++ o.long ++ " has a value, and it is a list; name an option of one value");
             if (o.optional and @field(r.when, name).? == null) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " requires others when --" ++ o.long ++ " is null; name a value");
         }
@@ -485,23 +634,29 @@ fn validate(comptime i: Info) void {
     for (s.required_groups) |group| {
         if (group.len < 2) @compileError("ensign: " ++ where ++ ": a required group names at least two options; make a lone option required instead");
         for (group) |f| {
-            const o = optionNamed(i, f, "required groups");
+            const o = optionNamed(i, part, @tagName(f), "required groups");
             if (o.required) @compileError("ensign: " ++ where ++ ": --" ++ o.long ++ " is required already, so its group always holds one");
         }
     }
     for (s.implies) |rule| {
-        const subject = optionNamed(i, rule.option, "implies");
+        const subject = optionNamed(i, part, @tagName(rule.option), "implies");
         var any = false;
         for (@typeInfo(@TypeOf(rule.sets)).@"struct".field_names) |name| {
             if (@field(rule.sets, name) == null) continue;
             any = true;
-            const o = optionNamed(i, @field(spec.Field(i.T), name), "implies");
+            const o = optionNamed(i, part, name, "implies");
             if (o.kind == .list) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " implies a value of --" ++ o.long ++ ", a list; an implied value is one value");
-            if (std.mem.eql(u8, o.field, subject.field)) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " implies a value of itself");
+            if (o.index == subject.index) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " implies a value of itself");
             if (o.optional and @field(rule.sets, name).? == null) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " implies null for --" ++ o.long ++ ", which no command line gives; imply a value");
         }
         if (!any) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " implies nothing; give .sets a value");
     }
+}
+
+/// What only a command declares, and the values its options take alone.
+fn checkOwn(comptime i: Info) void {
+    const s = i.specOf();
+    const where = @typeName(i.T);
     for (i.options) |o| {
         if (o.bare and o.optional and i.bareValue(o) == null) @compileError("ensign: " ++ where ++ ": --" ++ o.long ++ " given without a value holds null, which is what it holds when it is not given; name a value");
     }
@@ -522,14 +677,15 @@ fn validate(comptime i: Info) void {
     }
 }
 
-/// The option a relation names, which must be one: not a positional or the
-/// subcommand field.
-fn optionNamed(comptime i: Info, comptime f: anytype, comptime relation: []const u8) Opt {
-    const name = @tagName(f);
-    for (i.options) |o| {
-        if (std.mem.eql(u8, o.field, name)) return o;
-    }
-    @compileError("ensign: " ++ @typeName(i.T) ++ ": " ++ relation ++ " name options, and " ++ name ++ " is none");
+/// The option a relation of `part` names, which must be one: not a
+/// positional, a struct of options or the subcommand field.
+fn optionNamed(comptime i: Info, comptime part: Part, comptime name: []const u8, comptime relation: []const u8) Opt {
+    return i.find(part, name) orelse {
+        const holds = for (i.parts) |p| {
+            if (std.mem.eql(u8, p.before, part.before ++ name ++ ".")) break true;
+        } else false;
+        @compileError("ensign: " ++ @typeName(part.T) ++ ": " ++ relation ++ " name options, and " ++ name ++ (if (holds) " holds several; name one of them, as .@\"" ++ name ++ ".x\"" else " is none"));
+    };
 }
 
 /// The names that set `o` false: `no-` before each of a negatable flag's.

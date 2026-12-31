@@ -15,7 +15,8 @@ pub const Origin = enum {
     command_line,
 };
 
-/// An `Origin` for each field of `T`, `.default` until parsing fills it, and
+/// An `Origin` for each field of `T`, `.default` until parsing fills it, the
+/// same for the fields of a struct of options, and
 /// for the subcommand field the variant given, holding the origins of its
 /// arguments; null when none was given.
 pub fn Origins(comptime T: type) type {
@@ -28,6 +29,10 @@ pub fn Origins(comptime T: type) type {
             const none: ?Chosen(spec.Unwrapped(F)) = null;
             types[n] = @TypeOf(none);
             attrs[n] = .{ .default_value_ptr = &none };
+        } else if (spec.isShared(F)) {
+            const unset: Origins(F) = .{};
+            types[n] = Origins(F);
+            attrs[n] = .{ .default_value_ptr = &unset };
         } else {
             const unset: Origin = .default;
             types[n] = Origin;

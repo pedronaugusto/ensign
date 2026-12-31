@@ -275,44 +275,47 @@ fn describe(comptime i: model.Info, comptime o: model.Opt) []const u8 {
         for (choices, 0..) |v, n| values = values ++ (if (n == 0) "" else ", ") ++ v.name;
         out = noted(out, "possible" ++ text.glue ++ "values:", values);
     }
-    for (i.specOf().requires) |r| {
-        if (!std.mem.eql(u8, @tagName(r.option), o.field)) continue;
+    for (i.parts) |part| for (part.specOf().requires) |r| {
+        if (i.option(part, @tagName(r.option)).index != o.index) continue;
         var needs: []const u8 = "";
-        for (r.needs) |f| needs = listed(needs, "--" ++ optionOf(i, @tagName(f)).long);
-        const when = condition(i, r);
+        for (r.needs) |f| needs = listed(needs, "--" ++ i.option(part, @tagName(f)).long);
+        const when = condition(i, part, r);
         if (!std.mem.eql(u8, when, "--" ++ o.long)) needs = needs ++ text.glue ++ "when" ++ text.glue ++ when;
         out = noted(out, "requires:", needs);
-    }
+    };
     const others = rivals(i, o);
     if (others.len != 0) out = noted(out, "conflicts:", others);
-    for (i.specOf().implies) |rule| {
-        if (!std.mem.eql(u8, @tagName(rule.option), o.field)) continue;
+    for (i.parts) |part| for (part.specOf().implies) |rule| {
+        if (i.option(part, @tagName(rule.option)).index != o.index) continue;
         var sets: []const u8 = "";
         for (@typeInfo(@TypeOf(rule.sets)).@"struct".field_names) |name| {
             const v = @field(rule.sets, name) orelse continue;
-            sets = listed(sets, assigned(optionOf(i, name), v));
+            sets = listed(sets, assigned(i.option(part, name), v));
         }
         out = noted(out, "implies:", sets);
-    }
+    };
     // Values with help of their own, a line each.
     if (o.meta.values.len != 0) for (choices) |v| {
-        out = out ++ (if (out.len == 0) "" else "\n") ++ v.name ++ (if (v.help.len == 0) "" else ": " ++ v.help);
+        out = out ++ (if (out.len == 0) "" else "\n") ++ v.name;
+        for (v.aliases) |alias| out = out ++ ", " ++ alias;
+        out = out ++ (if (v.help.len == 0) "" else ": " ++ v.help);
     };
     return out;
 }
 
 /// What makes `rule` ask for its needs, as the command line spells it: its
 /// option, at the value `when` names for it, then the others `when` names.
-pub fn condition(comptime i: model.Info, comptime rule: spec.Requires(i.T)) []const u8 {
+pub fn condition(comptime i: model.Info, comptime part: model.Part, comptime rule: spec.Requires(part.T)) []const u8 {
     @setEvalBranchQuota(text.branch_quota);
-    const subject = optionOf(i, @tagName(rule.option));
-    var out: []const u8 = if (@field(rule.when, subject.field)) |v| assigned(subject, v) else "--" ++ subject.long;
+    const subject = i.option(part, @tagName(rule.option));
+    var out: []const u8 = "--" ++ subject.long;
+    var others: []const u8 = "";
     for (@typeInfo(@TypeOf(rule.when)).@"struct".field_names) |name| {
-        if (std.mem.eql(u8, name, subject.field)) continue;
         const v = @field(rule.when, name) orelse continue;
-        out = out ++ text.glue ++ assigned(optionOf(i, name), v);
+        const o = i.option(part, name);
+        if (o.index == subject.index) out = assigned(o, v) else others = others ++ text.glue ++ assigned(o, v);
     }
-    return out;
+    return out ++ others;
 }
 
 /// `words` for a line that is not wrapped: a space for each glue.
@@ -328,16 +331,16 @@ pub fn spaced(comptime words: []const u8) []const u8 {
 /// The options shown in help that `o` conflicts with, each once.
 fn rivals(comptime i: model.Info, comptime o: model.Opt) []const u8 {
     var seen: []const []const u8 = &.{};
-    for (i.specOf().conflicts) |group| {
+    for (i.parts) |part| for (part.specOf().conflicts) |group| {
         const member = for (group) |f| {
-            if (std.mem.eql(u8, @tagName(f), o.field)) break true;
+            if (i.option(part, @tagName(f)).index == o.index) break true;
         } else false;
         if (member) for (group) |f| {
-            const other = optionOf(i, @tagName(f));
-            if (std.mem.eql(u8, other.field, o.field) or other.meta.hidden or holds(seen, other.long)) continue;
+            const other = i.option(part, @tagName(f));
+            if (other.index == o.index or other.meta.hidden or holds(seen, other.long)) continue;
             seen = seen ++ .{other.long};
         };
-    }
+    };
     var out: []const u8 = "";
     for (seen) |long| out = listed(out, "--" ++ long);
     return out;
@@ -351,13 +354,6 @@ fn noted(comptime help: []const u8, comptime label: []const u8, comptime words: 
 /// `list, item`, never broken between them.
 fn listed(comptime list: []const u8, comptime item: []const u8) []const u8 {
     return list ++ (if (list.len == 0) "" else "," ++ text.glue) ++ item;
-}
-
-fn optionOf(comptime i: model.Info, comptime field: []const u8) model.Opt {
-    for (i.options) |o| {
-        if (std.mem.eql(u8, o.field, field)) return o;
-    }
-    unreachable; // unreachable: model.validate checked that relations name options
 }
 
 /// An option at a value, as the command line spells it: `--name`,
@@ -430,11 +426,11 @@ pub fn usageWords(comptime i: model.Info) []const []const u8 {
         } else optional = true;
     }
     if (optional) words = .{"[options]"} ++ words;
-    for (i.specOf().required_groups) |group| {
+    for (i.parts) |part| for (part.specOf().required_groups) |group| {
         var word: []const u8 = "<";
-        for (group, 0..) |f, n| word = word ++ (if (n == 0) "" else "|") ++ "--" ++ optionOf(i, @tagName(f)).long;
+        for (group, 0..) |f, n| word = word ++ (if (n == 0) "" else "|") ++ "--" ++ i.option(part, @tagName(f)).long;
         words = words ++ .{word ++ ">"};
-    }
+    };
     if (i.commands) |c| words = words ++ .{if (c.optional) "[command]" else "<command>"};
     for (i.positionals) |p| words = words ++ .{positional(p)};
     return words;

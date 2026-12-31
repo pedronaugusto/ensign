@@ -96,8 +96,8 @@ pub fn dev(b: *std.Build, tools: type) void {
         .root_module = b.createModule(.{ .root_source_file = p.path("examples/server.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "ensign", .module = module }} }),
     });
     const run_server = b.addRunArtifact(server);
-    run_server.addArgs(&.{"--listen=10.0.0.1:80"});
-    run_server.expectStdOutEqual("listen=10.0.0.1:80 color=never\n");
+    run_server.addArgs(&.{ "--listen=10.0.0.1:80", "--url=file:a", "copy", "--from-url=file:a" });
+    run_server.expectStdOutEqual("listen=10.0.0.1:80 color=never store=file:a\ncopy file:a to file:copy.db\n");
     examples.dependOn(&run_server.step);
     check.dependOn(&server.step);
     // Parsing a slice, help and completions need no operating system.
@@ -187,6 +187,14 @@ const rejected = [_]struct { name: []const u8, error_text: []const u8 }{
     .{ .name = "when_positional", .error_text = "when_positional.T: requires name options, and file is none" },
     .{ .name = "argument_files_none", .error_text = "argument_files_none.T: .argument_files that hold nothing are none; give .max_bytes and .max_depth at least 1, or leave it out" },
     .{ .name = "argument_files_below", .error_text = "argument_files_below.Sub: .argument_files is the whole command line's; declare it at the root" },
+    .{ .name = "shared_optional", .error_text = "holds a struct of options, which is always there; make its fields optional" },
+    .{ .name = "shared_named", .error_text = "shared_named.Db: .name is a command's to say; a struct of options spells options and gives their relations" },
+    .{ .name = "shared_commands", .error_text = ".command: a struct of options holds no subcommands; put the field in the command" },
+    .{ .name = "shared_twice", .error_text = "shared_twice.T: --host names two options" },
+    .{ .name = "shared_in_conflict", .error_text = "shared_in_conflict.T: conflicts name options, and db holds several; name one of them, as .@\"db.x\"" },
+    .{ .name = "values_alias_taken", .error_text = "values_alias_taken.T.color: 'auto' is read as auto and as always" },
+    .{ .name = "values_case_taken", .error_text = "values_case_taken.T.unit: 'M' is read as m and as M" },
+    .{ .name = "ignore_case_no_enum", .error_text = "ignore_case_no_enum.T.level: .ignore_case is for the values of an enum, and the field takes none" },
     .{ .name = "mistake_elsewhere", .error_text = "mistake_elsewhere.Other is no command of mistake_elsewhere.T" },
 };
 

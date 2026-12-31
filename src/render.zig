@@ -39,7 +39,7 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
     var written: [i.options.len]bool = @splat(false);
     inline for (i.options, 0..) |o, n| {
         const before = out.items.len;
-        try option(o, arena, out, @field(v, o.field));
+        try option(o, arena, out, model.reach(o.path, &v).*);
         written[n] = out.items.len != before;
     }
     try relations(T, arena, out, v, &written);
@@ -49,7 +49,7 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
     // A positional left out leaves out every one after it: parsing fills them in order.
     var ended = false;
     inline for (i.positionals) |p| {
-        const field = @field(v, p.field);
+        const field = model.reach(p.path, &v).*;
         const nothing = if (p.kind == .list) field.len == 0 else if (p.optional) field == null else false;
         if (ended or nothing) {
             const stands = if (comptime unset(p)) |d| value.equal(p.Field, field, d) else false;
@@ -101,67 +101,80 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
 /// until nothing more is needed, since what it writes may need more.
 fn relations(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), v: T, written: *[model.info(T).options.len]bool) RenderError!void {
     const i = comptime model.info(T);
-    const s = comptime i.specOf();
-    if (s.requires.len == 0 and s.required_groups.len == 0 and s.implies.len == 0) return;
+    const any = comptime for (i.parts) |part| {
+        const s = part.specOf();
+        if (s.requires.len != 0 or s.required_groups.len != 0 or s.implies.len != 0) break true;
+    } else false;
+    if (!any) return;
     var changed = true;
     while (changed) {
         changed = false;
-        inline for (s.requires) |r| {
-            if (written[comptime at(i, @tagName(r.option))] and value.holds(T, &v, r.when)) inline for (r.needs) |f| {
-                const n = comptime at(i, @tagName(f));
-                if (!written[n]) {
-                    try forced(i.options[n], arena, out, @field(v, i.options[n].field));
-                    written[n] = true;
-                    changed = true;
-                }
-            };
-        }
-        inline for (s.required_groups) |group| {
-            const any = blk: {
-                inline for (group) |f| if (written[comptime at(i, @tagName(f))]) break :blk true;
-                break :blk false;
-            };
-            if (!any) {
-                const met = blk: {
-                    inline for (group) |f| if (try attempt(T, comptime at(i, @tagName(f)), arena, out, v, written)) break :blk true;
-                    break :blk false;
-                };
-                if (!met) return error.Unrepresentable;
+        inline for (i.parts) |part| if (try relationsOf(T, part, arena, out, v, written)) {
+            changed = true;
+        };
+    }
+}
+
+/// One round of what the relations of `part` need; whether it wrote anything.
+fn relationsOf(comptime T: type, comptime part: model.Part, arena: Allocator, out: *std.ArrayList([]const u8), v: T, written: *[model.info(T).options.len]bool) RenderError!bool {
+    const i = comptime model.info(T);
+    const s = comptime part.specOf();
+    var changed = false;
+    inline for (s.requires) |r| {
+        if (written[comptime at(i, part, r.option)] and value.holds(part.T, model.reach(part.path, &v), r.when)) inline for (r.needs) |f| {
+            const n = comptime at(i, part, f);
+            if (!written[n]) {
+                try forced(i.options[n], arena, out, model.reach(i.options[n].path, &v).*);
+                written[n] = true;
                 changed = true;
             }
+        };
+    }
+    inline for (s.required_groups) |group| {
+        const any = blk: {
+            inline for (group) |f| if (written[comptime at(i, part, f)]) break :blk true;
+            break :blk false;
+        };
+        if (!any) {
+            const met = blk: {
+                inline for (group) |f| if (try attempt(T, comptime at(i, part, f), arena, out, v, written)) break :blk true;
+                break :blk false;
+            };
+            if (!met) return error.Unrepresentable;
+            changed = true;
         }
-        inline for (s.implies) |rule| {
-            if (written[comptime at(i, @tagName(rule.option))]) {
-                inline for (comptime @typeInfo(@TypeOf(rule.sets)).@"struct".field_names) |name| {
-                    if (comptime @field(rule.sets, name) != null) {
-                        const n = comptime at(i, name);
-                        const o = i.options[n];
-                        if (!written[n] and !value.equal(o.Field, @field(v, name), comptime @field(rule.sets, name).?)) {
-                            try forced(o, arena, out, @field(v, name));
-                            written[n] = true;
-                            changed = true;
-                        }
+    }
+    inline for (s.implies) |rule| {
+        if (written[comptime at(i, part, rule.option)]) {
+            inline for (comptime @typeInfo(@TypeOf(rule.sets)).@"struct".field_names) |name| {
+                if (comptime @field(rule.sets, name) != null) {
+                    const o = comptime i.option(part, name);
+                    const held = model.reach(o.path, &v).*;
+                    if (!written[o.index] and !value.equal(o.Field, held, comptime @field(rule.sets, name).?)) {
+                        try forced(o, arena, out, held);
+                        written[o.index] = true;
+                        changed = true;
                     }
                 }
             }
         }
     }
+    return changed;
 }
 
 /// That no two options of one conflict group were written: the command line
 /// takes one.
 fn conflicts(comptime T: type, written: []const bool) error{Unrepresentable}!void {
     const i = comptime model.info(T);
-    const s = comptime i.specOf();
-    inline for (s.conflicts) |group| {
+    inline for (i.parts) |part| inline for (comptime part.specOf().conflicts) |group| {
         var any = false;
         inline for (group) |f| {
-            if (written[comptime at(i, @tagName(f))]) {
+            if (written[comptime at(i, part, f)]) {
                 if (any) return error.Unrepresentable;
                 any = true;
             }
         }
-    }
+    };
 }
 
 /// Writes each option that reads a variable and is at its default, so that
@@ -198,18 +211,15 @@ fn attempt(comptime T: type, comptime n: usize, arena: Allocator, out: *std.Arra
 /// Writes option `n`, with what the relations then need.
 fn given(comptime T: type, comptime n: usize, arena: Allocator, out: *std.ArrayList([]const u8), v: T, written: *[model.info(T).options.len]bool) RenderError!void {
     const o = comptime model.info(T).options[n];
-    try forced(o, arena, out, @field(v, o.field));
+    try forced(o, arena, out, model.reach(o.path, &v).*);
     written[n] = true;
     try relations(T, arena, out, v, written);
     try conflicts(T, written);
 }
 
-/// The position of `field` among the options of `i`.
-fn at(comptime i: model.Info, comptime field: []const u8) usize {
-    for (i.options, 0..) |o, n| {
-        if (std.mem.eql(u8, o.field, field)) return n;
-    }
-    unreachable; // unreachable: model.validate checked that relations name options
+/// The position of the option a relation of `part` names among those of `i`.
+fn at(comptime i: model.Info, comptime part: model.Part, comptime f: anytype) usize {
+    return i.option(part, @tagName(f)).index;
 }
 
 /// Writes `o`, which `option` left out as at its default: a flag as

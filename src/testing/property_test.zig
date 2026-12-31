@@ -21,6 +21,13 @@ const Inner = struct {
     } };
 };
 
+const Out = struct {
+    path: []const u8 = "",
+    level: u8 = 3,
+    keep: bool = true,
+    parts: []const u16 = &.{},
+};
+
 const Prop = struct {
     level: i32 = 0,
     ratio: f32 = 0,
@@ -32,6 +39,7 @@ const Prop = struct {
     count: u8 = 0,
     tags: []const []const u8 = &.{},
     nums: []const u16 = &.{},
+    out: Out = .{},
     command: ?union(enum) { inner: Inner, bare } = null,
 
     pub const spec: ensign.Spec(@This()) = .{ .options = .{
@@ -41,6 +49,7 @@ const Prop = struct {
         .count = .{ .short = 'c', .count = true, .global = true },
         .tags = .{ .short = 't' },
         .nums = .{ .delimiter = ',' },
+        .out = .{ .prefix = "out-" },
     } };
 };
 
@@ -67,6 +76,7 @@ fn generate(s: *shake.Source, gpa: std.mem.Allocator) !Prop {
             return shake.gen.int(source, u16);
         }
     }.f, gpa, .{ .max_len = 4 });
+    if (shake.gen.boolean(s)) v.out = .{ .path = try text(s, gpa), .level = shake.gen.int(s, u8), .keep = shake.gen.boolean(s), .parts = v.nums };
     switch (shake.gen.intRange(s, u8, 0, 2)) {
         0 => {},
         1 => v.command = .bare,
@@ -167,6 +177,10 @@ fn written(s: *shake.Source, gpa: std.mem.Allocator, v: Prop) ![]const []const u
         }
         try w.valued("nums", null, joined.items);
     }
+    if (v.out.path.len != 0) try w.valued("out-path", null, v.out.path);
+    if (v.out.level != 3) try w.valued("out-level", null, try gpa.print("{d}", .{v.out.level}));
+    if (!v.out.keep) try w.arg("--no-out-keep");
+    for (v.out.parts) |n| try w.valued("out-parts", null, try gpa.print("{d}", .{n}));
     if (v.command) |command| switch (command) {
         .bare => {
             try w.arg("bare");
@@ -205,6 +219,10 @@ fn expectSame(want: Prop, got: Prop) !void {
     try std.testing.expectEqual(want.tags.len, got.tags.len);
     for (want.tags, got.tags) |a, b| try std.testing.expectEqualStrings(a, b);
     try std.testing.expectEqualSlices(u16, want.nums, got.nums);
+    try std.testing.expectEqualStrings(want.out.path, got.out.path);
+    try std.testing.expectEqual(want.out.level, got.out.level);
+    try std.testing.expectEqual(want.out.keep, got.out.keep);
+    try std.testing.expectEqualSlices(u16, want.out.parts, got.out.parts);
     try std.testing.expectEqual(want.command == null, got.command == null);
     const a = want.command orelse return;
     const b = got.command.?;

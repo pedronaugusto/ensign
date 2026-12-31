@@ -196,6 +196,7 @@ Each field's type says how it is read:
 | `?T` | null unless given |
 | `[]const T` | every occurrence, in order; `delimiter` also splits one argument into several values |
 | `[N]T` | N values at once, `--at 3 4`; with a `delimiter`, in one argument: `--size=80x24` |
+| a struct | options and positionals of its own among the command's, for several commands to share |
 | a tagged union, or an optional one | its subcommands, each a struct or `void` |
 | `ensign.External`, as one subcommand's type | any name no other subcommand has, with every argument after it as given: commands found at run time, as git's and cargo's |
 | a type declaring `ensign_value` | read by the type's own `parse`, and written back by its `format`: an address, a duration of your own, a struct, enum or tagged union |
@@ -248,6 +249,43 @@ and `render` writes it with `format`. A tagged union that declares
 `ensign_value` is one value, not subcommands. A declaration of another shape,
 a later contract, a missing `format`, words for an error `parse` never returns
 or `aegis_scalar` beside it does not compile.
+
+Options that several commands take are a struct each of them has a field of, with
+a `spec` that says once how they are spelled and what they require of each
+other:
+
+<!-- BEGIN GENERATED zig build docs -- shared -->
+```zig
+/// Options every command that opens the store takes.
+const Store = struct {
+    url: []const u8 = "file:store.db",
+    cert: ?[]const u8 = null,
+    key: ?[]const u8 = null,
+
+    pub const spec: ensign.Spec(@This()) = .{
+        .options = .{ .url = .{ .env = "STORE_URL", .help = "Where the store is" } },
+        .requires = &.{.{ .option = .cert, .needs = &.{.key} }},
+    };
+};
+
+const Copy = struct {
+    from: Store = .{}, // --from-url, --from-cert, --from-key
+    to: Store = .{ .url = "file:copy.db" }, // --to-url, --to-cert, --to-key
+
+    pub const spec: ensign.Spec(@This()) = .{ .options = .{
+        .from = .{ .prefix = "from-", .env_prefix = "FROM_", .section = "Source" },
+        .to = .{ .prefix = "to-", .env_prefix = "TO_", .section = "Target" },
+    } };
+};
+```
+<!-- END GENERATED -->
+
+The command's `prefix` goes before each long name and its aliases, and
+`env_prefix` before each variable. An option has no short name under a prefix, so
+a command can hold one struct twice. The field's own default, where it has one, is where
+its options' defaults come from. A relation of the command names an option in the
+struct as `.@"from.url"`, and so does a `mistake`. Structs may hold others, and
+their prefixes add up.
 
 A field with a default may be left out; one without a default that is not
 optional is required, by the command line or the environment. A `[]const u8`
@@ -354,6 +392,7 @@ own:
 .groups = &.{
     .{ .heading = "Network", .help = "These reach the server." },
     .{ .heading = "Output" },
+    .{ .heading = "Store" },
 },
 ```
 <!-- END GENERATED -->
@@ -362,7 +401,9 @@ With groups declared, a `section` that names none of them does not compile, nor
 ever does one heading over both options and subcommands.
 An enum's values are named after an option's help; with `values` each has a
 line and help of its own, which shells that describe what they offer show too:
-`.values = &.{.{ .name = "auto", .help = "When a terminal reads it" }}`. Help
+`.values = &.{.{ .name = "auto", .help = "When a terminal reads it" }}`. A value's
+`aliases` are read as it is and shown beside it, its `hidden_aliases` read and shown
+nowhere, and with `ignore_case` an option takes its values in any case. Help
 is wrapped to the width asked for, where Unicode's line breaking rules let a
 line break (between Chinese or Japanese characters too), though
 never inside an ASCII word, so an option or a path stays whole; `parseOrExit`
@@ -446,7 +487,9 @@ UTF-8 as `\xNN`.
 | Call | Does |
 |---|---|
 | `Spec(T)` | The declaration type: `name`, `version`, `about`, `description`, `options`, `commands`, `conflicts`, `requires`, `required_groups`, `implies`, `bare`, `groups`, `examples`, `sections`, `argument_files`, `help_command`, a subcommand that prints help, and the `help` and `version_flag` flags, null to leave them to the program |
-| `Option` | A field's `help`, `short`, `long`, `aliases`, `hidden_aliases`, `value_name`, `values`, `env`, `positional`, `count`, `global`, `hidden`, `negatable`, `delimiter`, `hint`, `complete`, `section` and `raw` |
+| `Option` | A field's `help`, `short`, `long`, `aliases`, `hidden_aliases`, `value_name`, `values`, `ignore_case`, `env`, `positional`, `count`, `global`, `hidden`, `negatable`, `delimiter`, `hint`, `complete`, `section` and `raw` |
+| `Value` | A value of an enum: its `name`, `help`, `aliases` and `hidden_aliases` |
+| `Shared` | How a command holds a struct of options: the `prefix` of their names, the `env_prefix` of their variables, and their `section` |
 | `Command` | A subcommand's `help`, `name`, `aliases`, `hidden_aliases`, `hidden` and `section` |
 | `External` | The payload of a subcommand that takes any other name: the `name` given and its `args` |
 | `parseOrExit(T, init)` | Parses the process's arguments; answers help, the version and mistakes, and exits |

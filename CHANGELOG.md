@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `ensign.Shared`: options that several commands take, declared once as a struct each has a field of. `prefix` goes before their names, `env_prefix` before their variables, and `section` is their heading. The struct's own relations hold wherever it is held, a command's relations and `ensign.mistake` name its options as `.@"db.host"`, and `ensign.Origins` has its fields.
+- `ensign.Value.aliases` and `ensign.Value.hidden_aliases`: further words read as a value of an enum, the first shown beside it in help and in suggestions.
+- `ensign.Option.ignore_case`: an enum's values are read in any case.
+
 ## [0.6.0] - 2026-12-29
 
 ### Breaking

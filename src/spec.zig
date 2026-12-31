@@ -21,6 +21,12 @@ pub const Value = struct {
     /// The value as the command line spells it: the tag with `_` written `-`.
     name: []const u8,
     help: []const u8 = "",
+    /// Further words read as this value, shown beside it: the line of help it
+    /// has names them.
+    aliases: []const []const u8 = &.{},
+    /// Further words read as it and shown nowhere: a name the value used to
+    /// have.
+    hidden_aliases: []const []const u8 = &.{},
 };
 
 /// One field's command-line spelling and help. The field's type says what it
@@ -41,10 +47,13 @@ pub const Option = struct {
     /// The value's name in help and errors; the long name in capitals when null.
     /// An array's may name each of its values, with a space between: "X Y".
     value_name: ?[]const u8 = null,
-    /// For an enum: the help of its values, each by name. Help then lists
-    /// every value on a line of its own, and shells that describe what they
-    /// offer show it. A name the enum does not have does not compile.
+    /// For an enum: the help and the aliases of its values, each by name. Help
+    /// then lists every value on a line of its own, and shells that describe
+    /// what they offer show it. A name the enum does not have does not compile.
     values: []const Value = &.{},
+    /// For an enum: its values and their aliases are read in any case, `Always`
+    /// and `ALWAYS` as `always`. The letters are ASCII's, as names are.
+    ignore_case: bool = false,
     /// A variable read when the command line does not give the option:
     /// the command line wins over it, and it wins over the default.
     env: ?[]const u8 = null,
@@ -76,6 +85,23 @@ pub const Option = struct {
     /// dashes and `--` included, as a program that wraps another passes them
     /// on (`bay build -Doptimize=ReleaseSafe`). A `--` before them is dropped.
     raw: bool = false,
+};
+
+/// How a command names the options of a struct it holds as a field, which
+/// other commands may hold too. The struct is options and positionals alone,
+/// with a `Spec` of its own that spells them and gives their relations; they
+/// stand among the command's, where the field does.
+pub const Shared = struct {
+    /// Before the long name of each option: "db-" makes `--db-host` of
+    /// `host`. An option has no short name then, so that a command can hold
+    /// one struct twice.
+    prefix: []const u8 = "",
+    /// Before the name of each variable an option reads: "DB_" makes
+    /// `DB_HOST` of `HOST`.
+    env_prefix: []const u8 = "",
+    /// The heading its options stand under in help, but for those that name
+    /// one themselves.
+    section: ?[]const u8 = null,
 };
 
 /// A subcommand's spelling and its line in its parent's help.
@@ -145,7 +171,8 @@ pub const Flag = struct {
 };
 
 /// The declaration of a command whose arguments are `T`: a struct whose
-/// fields are its options and positionals, and at most one tagged union (or
+/// fields are its options and positionals, structs of options it shares with
+/// other commands (`Shared`), and at most one tagged union (or
 /// optional tagged union) whose variants are its subcommands. A type declares
 /// it as `pub const spec: ensign.Spec(@This()) = .{ ... };`; a type without one
 /// takes every default.
@@ -160,7 +187,8 @@ pub fn Spec(comptime T: type) type {
         about: []const u8 = "",
         /// Paragraphs below the usage line.
         description: []const u8 = "",
-        /// Each field's spelling, keyed by field name.
+        /// Each field's spelling, keyed by field name: an `Option`, or a
+        /// `Shared` for a struct of options.
         options: Options(T) = .{},
         /// Each subcommand's spelling, keyed by tag.
         commands: Commands(T) = .{},
@@ -213,9 +241,32 @@ pub fn Spec(comptime T: type) type {
     };
 }
 
-/// The fields of `T` a spec may name.
+/// The fields of `T` a spec may name, and those of a struct of options it
+/// holds, by the field that holds it: `.@"db.host"`.
 pub fn Field(comptime T: type) type {
-    return std.meta.FieldEnum(T);
+    @setEvalBranchQuota(text.branch_quota);
+    const fields = @typeInfo(T).@"struct";
+    const held = for (fields.field_types) |F| {
+        if (isShared(F)) break true;
+    } else false;
+    if (!held) return std.meta.FieldEnum(T);
+    const names = fieldNames(T, "");
+    const Tag = std.math.IntFittingRange(0, names.len - 1);
+    var values: [names.len]Tag = undefined;
+    for (&values, 0..) |*v, n| v.* = n;
+    const final = values;
+    return @Enum(Tag, .exhaustive, names, &final);
+}
+
+/// Each field of `T` after `before`, the ones of a struct of options after it.
+fn fieldNames(comptime T: type, comptime before: []const u8) []const [:0]const u8 {
+    const fields = @typeInfo(T).@"struct";
+    var out: []const [:0]const u8 = &.{};
+    for (fields.field_names, fields.field_types) |name, F| {
+        out = out ++ .{before ++ name};
+        if (isShared(F)) out = out ++ fieldNames(F, before ++ name ++ ".");
+    }
+    return out;
 }
 
 /// An option of `T` that needs others.
@@ -241,7 +292,7 @@ pub fn Implies(comptime T: type) type {
 }
 
 /// A struct with an optional value for each field of `T` but its subcommand
-/// field, each null by default.
+/// field and the structs of options it holds, each null by default.
 pub fn Partial(comptime T: type) type {
     @setEvalBranchQuota(text.branch_quota);
     const fields = @typeInfo(T).@"struct";
@@ -250,7 +301,7 @@ pub fn Partial(comptime T: type) type {
     var attrs: [fields.field_names.len]std.lang.Type.Struct.FieldAttributes = undefined;
     var len: usize = 0;
     for (fields.field_names, fields.field_types) |name, F| {
-        if (isCommands(F)) continue;
+        if (isCommands(F) or isShared(F)) continue;
         const none: ?F = null;
         names[len] = name;
         types[len] = ?F;
@@ -263,20 +314,26 @@ pub fn Partial(comptime T: type) type {
     return @Struct(.auto, null, &final_names, &final_types, &final_attrs);
 }
 
-/// A struct with an `Option` for each field of `T` but its subcommand field.
+/// A struct with an `Option` for each field of `T` but its subcommand field,
+/// and a `Shared` for a struct of options.
 pub fn Options(comptime T: type) type {
     @setEvalBranchQuota(text.branch_quota);
     const fields = @typeInfo(T).@"struct";
     var names: [fields.field_names.len][:0]const u8 = undefined;
+    var types: [fields.field_names.len]type = undefined;
+    var attrs: [fields.field_names.len]std.lang.Type.Struct.FieldAttributes = undefined;
     var len: usize = 0;
     for (fields.field_names, fields.field_types) |name, F| {
         if (isCommands(F)) continue;
         names[len] = name;
+        types[len] = if (isShared(F)) Shared else Option;
+        attrs[len] = .{ .default_value_ptr = if (isShared(F)) &Shared{} else &Option{} };
         len += 1;
     }
-    const default: Option = .{};
-    const final = names[0..len].*;
-    return @Struct(.auto, null, &final, &@splat(Option), &@splat(.{ .default_value_ptr = &default }));
+    const final_names = names[0..len].*;
+    const final_types = types[0..len].*;
+    const final_attrs = attrs[0..len].*;
+    return @Struct(.auto, null, &final_names, &final_types, &final_attrs);
 }
 
 /// A struct with a `Command` for each variant of `T`'s subcommand union.
@@ -302,6 +359,16 @@ pub fn isCommands(comptime F: type) bool {
     };
 }
 
+/// Whether a field of this type holds options the command shares: a struct
+/// that is no value, neither one of aegis's (`aegis_scalar`) nor one that reads
+/// itself (`ensign_value`).
+pub fn isShared(comptime F: type) bool {
+    return switch (@typeInfo(F)) {
+        .@"struct" => |s| !s.is_tuple and s.layout != .@"packed" and !@hasDecl(F, "ensign_value") and !@hasDecl(F, "aegis_scalar"),
+        else => false,
+    };
+}
+
 /// `F` without one level of optional.
 pub fn Unwrapped(comptime F: type) type {
     return switch (@typeInfo(F)) {
@@ -321,4 +388,16 @@ test "a spec names fields and variants" {
     try std.testing.expectEqualStrings("r", s.commands.run.aliases[0]);
     try std.testing.expect(!@hasField(Options(T), "command"));
     try std.testing.expect(isCommands(@FieldType(T, "command")));
+}
+
+test "a spec names the fields of a struct of options by the field that holds it" {
+    const Db = struct { host: []const u8 = "", port: u16 = 0 };
+    const T = struct { json: bool = false, db: Db = .{}, at: ?u8 = null };
+    try std.testing.expectEqual(5, @typeInfo(Field(T)).@"enum".field_names.len);
+    const s: Spec(T) = .{
+        .options = .{ .db = .{ .prefix = "db-" } },
+        .conflicts = &.{&.{ .json, .@"db.host" }},
+    };
+    try std.testing.expectEqualStrings("db-", s.options.db.prefix);
+    try std.testing.expect(!@hasField(Partial(T), "db"));
 }

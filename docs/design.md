@@ -57,7 +57,8 @@ spellings, and what each takes.
   an error and not a second section. Commands and options never share a heading, the built-in flags and `@<FILE>` included.
 - **Values.** `values` gives an enum's values their help. It stands on the option and not on the enum, so an enum from
   another package can have it, and each name is checked against the enum. Values with help are listed one a line, and
-  every shell that shows a description shows it.
+  every shell that shows a description shows it. Aliases and `ignore_case` stand there too, so one word is read as two
+  values only where the declaration does not compile. Completions offer the names alone.
 - **Aliases** are shown beside the name, `hidden_aliases` nowhere: a name kept for old scripts is not advice.
 - **Colour** is a property of the output: `Style` holds the width and whether to colour, and `terminalStyle` reads both
   from the file, `NO_COLOR` and `TERM`. The pieces of a term carry what they are, never a colour, so width is
@@ -65,6 +66,18 @@ spellings, and what each takes.
 - **The help subcommand** is off until `help_command` names it, since it takes a name from the program's own commands. It walks the
   names after it to a page and asks nothing else of them; the completion tree holds it as commands with nothing but
   commands below.
+
+## Options that commands share
+
+A field that is a struct and no value (`spec.isShared`) is options of the command that holds it. `model.info` puts them among
+the command's own, each `Opt` with its final spelling and the `path` of fields that leads to it, so the parser, help, the
+scripts and `render` see one flat list and know nothing of structs but how to reach a field. `Info.parts` are the
+structs themselves, the command's arguments first: each declares its own relations, which are read part by part.
+
+- **The prefix is the command's to give,** not the struct's, as two commands may hold it under two names. Short names go with it: a
+  letter has no place for a prefix, and one struct held twice would name each letter twice.
+- **The struct is always there.** `?Db` would have to say which of its options make it so; an optional field inside says it plainly.
+- **What is a command's is refused in it:** a name, a version, examples, groups, subcommands.
 
 ## What an option takes
 

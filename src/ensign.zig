@@ -19,6 +19,7 @@ const mistakes = @import("mistake.zig");
 pub const Spec = spec.Spec;
 pub const Option = spec.Option;
 pub const Value = spec.Value;
+pub const Shared = spec.Shared;
 pub const Command = spec.Command;
 pub const Example = spec.Example;
 pub const Section = spec.Section;
