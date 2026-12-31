@@ -42,6 +42,7 @@ pub const HelpError = help.HelpError;
 pub const writeHelp = help.write;
 pub const Diagnostic = diagnostic.Diagnostic;
 pub const Problem = diagnostic.Problem;
+pub const Warning = diagnostic.Warning;
 pub const Mistake = mistakes.Mistake;
 pub const mistake = mistakes.mistake;
 pub const free = parser.free;

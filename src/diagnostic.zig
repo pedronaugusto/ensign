@@ -12,6 +12,8 @@ pub const Page = struct {
     help_flag: ?[]const u8,
     writeUsage: *const fn (w: *Writer, program: []const u8, style: text.Style) Writer.Error!void,
     writeHelp: *const fn (w: *Writer, program: []const u8, style: text.Style) Writer.Error!void,
+    /// The help without the declaration's `details`, as `-h` prints it.
+    writeBrief: *const fn (w: *Writer, program: []const u8, style: text.Style) Writer.Error!void,
 
     /// `program` and the path, as the command line spells the command.
     pub fn writeName(p: *const Page, w: *Writer, program: []const u8) Writer.Error!void {
@@ -20,9 +22,11 @@ pub const Page = struct {
     }
 };
 
-/// The kinds of mistake. Each but `refused` belongs to one error of the
-/// parser's, and `error.MissingOption` has three: `missing_option`,
-/// `required_by` and `missing_one`.
+/// The kinds of mistake. Each but `refused` and `too_many` belongs to one error
+/// of the parser's. `error.MissingOption` has three: `missing_option`,
+/// `required_by` and `missing_one`; `too_few` is `error.MissingValue`, and
+/// `too_many` is `error.UnexpectedValue` of an option and
+/// `error.UnexpectedArgument` of a positional.
 pub const Problem = enum {
     unknown_option,
     unknown_command,
@@ -38,6 +42,10 @@ pub const Problem = enum {
     required_by,
     /// None of a required group's options was given.
     missing_one,
+    /// A list was given fewer values than it takes.
+    too_few,
+    /// A list was given more values than it takes.
+    too_many,
     /// A file of arguments could not be read.
     argument_file,
     /// The program refused what parsed, for a reason of its own.
@@ -62,9 +70,11 @@ pub const Diagnostic = struct {
     option: []const u8 = "",
     /// The value that did not parse.
     value: []const u8 = "",
-    /// What the value had to be, or the commands there are, or why a file of
-    /// arguments could not be read.
+    /// What the value had to be, or how many there may be, or the commands
+    /// there are, or why a file of arguments could not be read.
     expected: []const u8 = "",
+    /// How many values were given, where that is the mistake.
+    count: usize = 0,
     /// The closest known name to an unknown one.
     suggestion: ?[]const u8 = null,
     /// The option the conflicting one was given with, or the one that
@@ -120,6 +130,13 @@ pub const Diagnostic = struct {
                 if (d.env) |variable| try w.print(" (or set {s})", .{variable});
             },
             .missing_one => try w.print("missing one of {s}", .{d.expected}),
+            .too_few, .too_many => {
+                try w.print("'{s}' takes {s}, but was given {d}", .{ d.option, d.expected, d.count });
+                if (d.env) |variable| {
+                    try w.writeAll(" in ");
+                    try text.writeEscaped(w, variable);
+                }
+            },
             .argument_file => {
                 try quoted(w, "cannot read arguments from ", d.argument);
                 try w.print(": {s}", .{d.expected});
@@ -140,6 +157,41 @@ pub const Diagnostic = struct {
             try p.writeName(w, d.name());
             try w.print(" --{s}' for more information.\n", .{flag});
         }
+    }
+};
+
+/// A deprecated option or subcommand that was used, for `Options.warnings`.
+/// Every slice is the declaration's, but the program's name.
+pub const Warning = struct {
+    /// The command that declares it.
+    page: *const Page,
+    program: []const u8,
+    /// `--out`, or a subcommand's name.
+    used: []const u8,
+    /// The variable that gave it, where the command line did not.
+    env: ?[]const u8 = null,
+    /// What the declaration says to use in its place.
+    instead: []const u8,
+
+    /// One line, without a newline or a colour.
+    pub fn writeMessage(warning: Warning, w: *Writer) Writer.Error!void {
+        return warning.styled(w, .{});
+    }
+
+    /// The line, ended.
+    pub fn write(warning: Warning, w: *Writer, style: text.Style) Writer.Error!void {
+        try warning.styled(w, style);
+        try w.writeByte('\n');
+    }
+
+    fn styled(warning: Warning, w: *Writer, style: text.Style) Writer.Error!void {
+        try text.paint(w, style, .warning);
+        try warning.page.writeName(w, warning.program);
+        try w.writeAll(":");
+        try text.plain(w, style);
+        try w.print(" '{s}'", .{warning.used});
+        if (warning.env) |variable| try w.print(", which {s} gives,", .{variable});
+        try w.print(" is deprecated: {s}", .{warning.instead});
     }
 };
 

@@ -300,7 +300,10 @@ ends its cluster with it (`-abo out.txt`, `-aboout.txt`). A value is taken as
 it is, dashes included: `--output --` sets the output to `--`. A later value
 replaces an earlier one, and a list adds to its own. An array's values follow
 each other, the first attached or not (`--at=3 4`), and `value_name = "X Y"`
-names each in help; to read them from a variable, they need a `delimiter`. `--` ends options; `-` is
+names each in help; to read them from a variable, they need a `delimiter`. A
+list, positional or not, takes any number of values, or from `least` to `most`:
+with `.files = .{ .positional = true, .least = 2 }`, one file is refused with
+`'<FILES>...' takes at least 2 values, but was given 1`. `--` ends options; `-` is
 a positional. Where no short option is a digit (the help and version flags'
 among them), `-5` is a positional too. Long names are matched whole, never by a
 prefix.
@@ -313,7 +316,13 @@ passes them on (`bay build -Doptimize=ReleaseSafe`); a `--` before them is
 dropped. A subcommand's own options follow its name. An option with
 `global = true` is accepted below its command too, and its value stays in the
 command that declares it. `help_command = .{}` adds the subcommand `help`:
-`tool help remote add` prints what `tool remote add --help` does.
+`tool help remote add` prints what `tool remote add --help` does. With
+`help_when_empty = true`, a command given no argument at all answers with its
+help, on standard error and with status 2, since nobody asked for it.
+
+With `multicall = true` at the root, a process started under the name of a
+subcommand, by a link to the program, runs that one: `ls -a` reads as
+`box ls -a`. Messages and help say `box ls`, so the declaration gives its `name`.
 
 Arguments may come from a file where the declaration bounds them,
 `.argument_files = .{ .max_bytes = 1 << 20, .max_depth = 4 }`: `@path`, where an
@@ -346,12 +355,15 @@ if (origins.color == .default) cli.color = config.color;
 `origins` has the fields `Cli` has, each `.command_line`, `.environment`,
 `.implied` or `.default`, and the subcommand given holds its own.
 
-Three more relations are declared beside `conflicts`. `requires` says an option
+More relations are declared beside `conflicts`. `requires` says an option
 needs others: with `.requires = &.{.{ .option = .key, .needs = &.{.cert} }}`,
 `--key` without `--cert` is refused with `'--key' needs '--cert <CERT>'`; with
 `.when = .{ .mode = .remote }`, the rule holds only while `--mode` is `remote`. A
 `required_groups` entry needs at least one of its options (and, also in
-`conflicts`, exactly one, whatever gives it). `implies` sets values when an
+`conflicts`, exactly one, whatever gives it): so an option required unless
+another is given is a group of the two. An option with `alone = true`, as `--list` often
+is, is the whole of what its command is given: anything beside it on the
+command line is a conflict, and no required group is asked for. `implies` sets values when an
 option is given:
 `.{ .option = .ci, .sets = .{ .color = .never, .progress = false } }`. Given
 means the command line or the environment, and an implied option implies in
@@ -383,6 +395,15 @@ commands, positionals and options by section with their defaults, variables and
 possible values, the global options of the commands above, examples and closing
 sections. An option and a command are shown with their `aliases`; a name kept
 only for old scripts goes in `hidden_aliases`, which parse and are shown nowhere.
+One that people should stop using is `deprecated`, with what to use instead:
+`.out = .{ .deprecated = "use --output" }` hides the option, still reads it, and
+`parseOrExit` prints `tool: '--out' is deprecated: use --output` and goes on; `parse` adds an
+`ensign.Warning` to the list `Options.warnings` points at.
+
+What takes more than a line to say goes in `details`, of a command or an option:
+`--help` and the manual show them, `-h` leaves them out and says where they
+are. `hide_default` and `hide_env` keep a default or a variable out of help, and
+`usage` writes the usage line, or several, in place of the generated one.
 An option's, a positional's or a subcommand's `section` names the heading it
 stands under, and `groups` orders the headings and gives each a line of its
 own:
@@ -486,25 +507,26 @@ UTF-8 as `\xNN`.
 
 | Call | Does |
 |---|---|
-| `Spec(T)` | The declaration type: `name`, `version`, `about`, `description`, `options`, `commands`, `conflicts`, `requires`, `required_groups`, `implies`, `bare`, `groups`, `examples`, `sections`, `argument_files`, `help_command`, a subcommand that prints help, and the `help` and `version_flag` flags, null to leave them to the program |
-| `Option` | A field's `help`, `short`, `long`, `aliases`, `hidden_aliases`, `value_name`, `values`, `ignore_case`, `env`, `positional`, `count`, `global`, `hidden`, `negatable`, `delimiter`, `hint`, `complete`, `section` and `raw` |
+| `Spec(T)` | The declaration type: `name`, `version`, `about`, `description`, `details`, `usage`, `help_when_empty`, `multicall`, `options`, `commands`, `conflicts`, `requires`, `required_groups`, `implies`, `bare`, `groups`, `examples`, `sections`, `argument_files`, `help_command`, a subcommand that prints help, and the `help` and `version_flag` flags, null to leave them to the program |
+| `Option` | A field's `help`, `details`, `short`, `long`, `aliases`, `hidden_aliases`, `value_name`, `values`, `ignore_case`, `env`, `positional`, `count`, `global`, `hidden`, `deprecated`, `alone`, `hide_default`, `hide_env`, `negatable`, `delimiter`, `least`, `most`, `hint`, `complete`, `section` and `raw` |
 | `Value` | A value of an enum: its `name`, `help`, `aliases` and `hidden_aliases` |
 | `Shared` | How a command holds a struct of options: the `prefix` of their names, the `env_prefix` of their variables, and their `section` |
-| `Command` | A subcommand's `help`, `name`, `aliases`, `hidden_aliases`, `hidden` and `section` |
+| `Command` | A subcommand's `help`, `name`, `aliases`, `hidden_aliases`, `hidden`, `deprecated` and `section` |
 | `External` | The payload of a subcommand that takes any other name: the `name` given and its `args` |
 | `parseOrExit(T, init)` | Parses the process's arguments; answers help, the version and mistakes, and exits |
 | `parseOrExitWith(T, init, options)` | As `parseOrExit`, with `Options(T)` |
 | `parseArgs(T, arena, args, options)` | Parses a `std.process.Args`; decoded arguments and lists live in `arena` |
 | `parse(T, gpa, args, options)` | Parses a slice of arguments after the program's name; lists are allocated with `gpa` |
-| `Options(T)` | The program's `name` for messages, the `environ` map, the `io` that `argument_files` are read with, and the `diagnostic` and the `origins` to fill |
+| `Options(T)` | The program's `name` for messages, the `environ` map, the `io` that `argument_files` are read with, and the `diagnostic`, the `origins` and the `warnings` to fill |
 | `Origins(T)`, `Origin` | A struct shaped as `T` that says of each field what gave it: `command_line`, `environment`, `implied` or `default` |
 | `Outcome(T)` | `.parsed`, or `.help` and `.version`, which `write` themselves, or `.complete`, a completion script's request |
 | `Error` | `UnknownOption`, `UnknownCommand`, `UnexpectedArgument`, `MissingValue`, `UnexpectedValue`, `InvalidValue`, `MissingOption` (a required option, one a given option requires, or none of a required group), `MissingArgument`, `MissingCommand`, `Conflict`, `ArgumentFile` (a file of arguments that cannot be read or passes its bounds), `Canceled` (while one was read), `OutOfMemory` |
 | `Diagnostic` | What went wrong: `writeMessage` writes one line, `write` adds the usage and where help is |
+| `Warning` | A deprecated option or subcommand that was used: `writeMessage` writes one line, `write` ends it |
 | `mistake(T, value, C, Mistake(C))` | The diagnostic of a mistake the program found in the arguments of the command `C`: an `invalid` value, a `missing` field, one that `needs` another, a `conflict`, or `other` words, which is all there is for a command without fields |
 | `exitWith(init, diagnostic)` | Prints a diagnostic as `parseOrExit` does, and exits with status 2 |
 | `free(T, gpa, value)` | Releases the lists `parse` allocated |
-| `writeHelp(T, writer, options)` | Writes the help of the command at `options.command`, under the program's `name` and in a `style` |
+| `writeHelp(T, writer, options)` | Writes the help of the command at `options.command`, under the program's `name`, in a `style`, and `brief` as `-h` prints it |
 | `Style`, `terminalStyle(io, file, environ)` | The `width` help is wrapped to and whether it has `color`; what the terminal a file writes to, `NO_COLOR` and `TERM` ask for |
 | `writeCompletion(T, shell, writer, program)` | Writes the bash, zsh, fish, PowerShell, Elvish or Nushell script |
 | `Completion`, `Completer` | What a completer is given (`prefix`, `args`, `io`, `gpa`, `environ`) and offers with `add(value, description)`, or refuses with `fail(message)` |

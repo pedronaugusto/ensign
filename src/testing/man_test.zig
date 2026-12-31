@@ -200,3 +200,37 @@ test "mandoc renders what help holds" {
         }
     }
 }
+
+const Copy = struct {
+    jobs: u16 = 4,
+    token: []const u8 = "",
+    pub const spec: ensign.Spec(@This()) = .{
+        .name = "copy",
+        .description = "Copies files.",
+        .details = "Links are followed.",
+        .usage = &.{ "[options] <FROM> <TO>", "--list" },
+        .options = .{
+            .jobs = .{ .help = "Files at once", .details = "One a core is enough." },
+            .token = .{ .env = "COPY_TOKEN", .hide_env = true },
+        },
+    };
+};
+
+test "a page has the details, each usage line, and no hidden variable" {
+    var buffer: [2048]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buffer);
+    try ensign.writeManPage(Copy, &w, .{});
+    const written = w.buffered();
+    for ([_][]const u8{
+        ".SH SYNOPSIS\n.B copy\n[options]\n<FROM>\n<TO>\n.br\n.B copy\n\\-\\-list\n",
+        ".SH DESCRIPTION\nCopies files.\n.sp\nLinks are followed.\n",
+        "Files at once [default:\\ 4]\n.sp\nOne a core is enough.\n",
+    }) |held| try std.testing.expect(std.mem.find(u8, written, held) != null);
+    try std.testing.expect(std.mem.find(u8, written, "COPY_TOKEN") == null);
+    w = .fixed(&buffer);
+    try ensign.writeMarkdown(Copy, &w, .{});
+    for ([_][]const u8{
+        "```text\ncopy [options] <FROM> <TO>\ncopy --list\n```\n\nCopies files.\n\nLinks are followed.\n",
+        "\n  One a core is enough.\n",
+    }) |held| try std.testing.expect(std.mem.find(u8, w.buffered(), held) != null);
+}

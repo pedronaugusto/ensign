@@ -93,16 +93,19 @@ fn Page(comptime chain: []const type, comptime names: []const []const u8) type {
                 try w.writeAll(" \\- ");
                 try inlineText(w, s.about);
             }
-            try w.writeAll("\n.SH SYNOPSIS\n.B ");
-            try pageName(w, program, " ");
-            try w.writeByte('\n');
-            inline for (comptime synopsis()) |word| {
-                try inlineText(w, word);
+            try w.writeAll("\n.SH SYNOPSIS\n");
+            inline for (comptime outline.usage(info), 0..) |words, n| {
+                try w.writeAll(if (n == 0) ".B " else ".br\n.B ");
+                try pageName(w, program, " ");
                 try w.writeByte('\n');
+                inline for (words) |word| {
+                    try inlineText(w, word);
+                    try w.writeByte('\n');
+                }
             }
-            if (s.description.len != 0) {
+            if (s.description.len != 0 or s.details.len != 0) {
                 try w.writeAll(".SH DESCRIPTION\n");
-                try body(w, s.description);
+                try twoTexts(w, s.description, s.details);
             }
             for (comptime outline.sections(chain)) |section| {
                 try w.writeAll(".SH ");
@@ -112,7 +115,7 @@ fn Page(comptime chain: []const type, comptime names: []const []const u8) type {
                     try w.writeAll(".TP\n");
                     for (row.term) |span| try term(w, span);
                     try w.writeByte('\n');
-                    if (row.description.len != 0) try body(w, row.description);
+                    try twoTexts(w, row.description, row.details);
                 }
             }
             const variables = comptime environment();
@@ -170,15 +173,6 @@ fn Page(comptime chain: []const type, comptime names: []const []const u8) type {
             }
         }
 
-        /// The usage line's words after the command's name, each a line,
-        /// the names bold and the values italic.
-        fn synopsis() []const []const u8 {
-            @setEvalBranchQuota(text.branch_quota);
-            var out: []const []const u8 = &.{};
-            for (outline.usageWords(info)) |word| out = out ++ .{word};
-            return out;
-        }
-
         const Variable = struct { name: []const u8, option: []const u8 };
 
         /// Every variable this command's options and the globals above read.
@@ -188,7 +182,7 @@ fn Page(comptime chain: []const type, comptime names: []const []const u8) type {
             for (chain, 0..) |C, n| {
                 const c = model.info(C);
                 const options = if (n + 1 == chain.len) c.options else c.globals();
-                for (options) |o| if (o.meta.env) |name| if (!o.meta.hidden) {
+                for (options) |o| if (o.shownEnv()) |name| if (!o.meta.hidden) {
                     out = out ++ .{Variable{ .name = name, .option = o.long }};
                 };
             }
@@ -263,6 +257,13 @@ fn sectionName(w: *Writer, heading: []const u8) Writer.Error!void {
 
 fn upper(w: *Writer, bytes: []const u8) Writer.Error!void {
     for (bytes) |c| try escaped(w, &.{std.ascii.toUpper(c)});
+}
+
+/// Two texts with an empty line between, or the one there is.
+fn twoTexts(w: *Writer, first: []const u8, second: []const u8) Writer.Error!void {
+    if (first.len != 0) try body(w, first);
+    if (first.len != 0 and second.len != 0) try w.writeAll(".sp\n");
+    if (second.len != 0) try body(w, second);
 }
 
 /// Text in fill mode: a line break as `.br`, an empty line as `.sp`, and a

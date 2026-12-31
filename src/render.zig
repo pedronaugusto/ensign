@@ -12,8 +12,9 @@ pub const RenderError = error{
     /// default, a null or empty list where the default is not, a list item
     /// holding its delimiter, a positional after one that is null or empty,
     /// two options of one conflict group away from their defaults, an option
-    /// another requires that holds null, zero or nothing, or a required group
-    /// none of whose options can be written.
+    /// another requires that holds null, zero or nothing, a required group
+    /// none of whose options can be written, a list of fewer or more values
+    /// than it takes, or anything beside an option that is given alone.
     Unrepresentable,
     OutOfMemory,
 };
@@ -26,7 +27,8 @@ pub const RenderError = error{
 /// option the declaration's relations need is written even at its default,
 /// and so is one that reads a variable, which the child process may inherit;
 /// a null, an empty list or a count at its default has no spelling, and is
-/// left to the variable. Everything is allocated in `arena`; text is copied
+/// left to the variable, as every other option is beside one that is given
+/// alone. Everything is allocated in `arena`; text is copied
 /// only when joined to an option's name.
 pub fn render(comptime T: type, arena: Allocator, v: T) RenderError![]const []const u8 {
     var out: std.ArrayList([]const u8) = .empty;
@@ -36,15 +38,27 @@ pub fn render(comptime T: type, arena: Allocator, v: T) RenderError![]const []co
 
 fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), v: T, comptime files: bool) RenderError!void {
     const i = comptime model.info(T);
+    const start = out.items.len;
+    var alone: usize = 0;
     var written: [i.options.len]bool = @splat(false);
     inline for (i.options, 0..) |o, n| {
         const before = out.items.len;
         try option(o, arena, out, model.reach(o.path, &v).*);
         written[n] = out.items.len != before;
+        if (o.meta.alone and written[n]) alone = out.items.len - before;
     }
-    try relations(T, arena, out, v, &written);
-    try conflicts(T, &written);
-    try environment(T, arena, out, v, &written);
+    if (alone == 0) {
+        try relations(T, arena, out, v, &written);
+        try conflicts(T, &written);
+        try environment(T, arena, out, v, &written);
+    }
+    try operands(T, arena, out, v, files);
+    if (alone != 0 and out.items.len - start != alone) return error.Unrepresentable;
+}
+
+/// Writes the positionals of `v`, or its subcommand.
+fn operands(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), v: T, comptime files: bool) RenderError!void {
+    const i = comptime model.info(T);
     var dashed = false;
     // A positional left out leaves out every one after it: parsing fills them in order.
     var ended = false;
@@ -55,6 +69,8 @@ fn command(comptime T: type, arena: Allocator, out: *std.ArrayList([]const u8), 
             const stands = if (comptime unset(p)) |d| value.equal(p.Field, field, d) else false;
             if (!stands) return error.Unrepresentable;
             ended = true;
+        } else if (p.kind == .list and !within(p, field.len)) {
+            return error.Unrepresentable;
         } else if (p.kind == .list and p.meta.raw) {
             // Raw arguments follow a `--`, which the parser drops, so none of them reads as an option.
             if (!dashed) try out.append(arena, "--");
@@ -238,12 +254,17 @@ fn forced(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u
         },
         .several => try several(o, arena, out, if (o.optional) field orelse return error.Unrepresentable else field),
         .list => {
-            if (field.len == 0) return error.Unrepresentable;
+            if (field.len == 0 or !within(o, field.len)) return error.Unrepresentable;
             for (field) |item| {
                 try out.append(arena, try joined(o, arena, item));
             }
         },
     }
+}
+
+/// Whether the list `o` takes `n` values.
+fn within(comptime o: model.Opt, n: usize) bool {
+    return n >= o.meta.least and n <= o.meta.most orelse n;
 }
 
 /// What parsing leaves in `o` when nothing gives it; null when it is required.
@@ -282,7 +303,7 @@ fn option(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u
         },
         .list => {
             if (!o.required and value.equal(o.Field, field, d.?)) return;
-            if (field.len == 0) return error.Unrepresentable;
+            if (field.len == 0 or !within(o, field.len)) return error.Unrepresentable;
             for (field) |item| {
                 try out.append(arena, try joined(o, arena, item));
             }

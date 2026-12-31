@@ -108,3 +108,27 @@ test "a completer's environment holds the variables but not the request" {
     try request.answer(&c);
     try std.testing.expectEqualStrings("/home/me\n", w.buffered());
 }
+
+test "a process started under a subcommand's name runs it" {
+    if (builtin.target.os.tag == .wasi or builtin.target.os.tag == .freestanding) return error.SkipZigTest;
+    const Box = struct {
+        verbose: bool = false,
+        command: ?union(enum) { list: struct { all: bool = false }, head: struct { lines: u32 = 10 } } = null,
+        pub const spec: ensign.Spec(@This()) = .{ .name = "box", .multicall = true, .commands = .{ .list = .{ .aliases = &.{"ls"} } } };
+    };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const by_name = try ensign.parseArgs(Box, arena.allocator(), args("/bin/head --lines=3", &.{}), .{});
+    try std.testing.expectEqual(3, by_name.parsed.command.?.head.lines);
+    const by_alias = try ensign.parseArgs(Box, arena.allocator(), args("ls --all", &.{}), .{});
+    try std.testing.expect(by_alias.parsed.command.?.list.all);
+    const itself = try ensign.parseArgs(Box, arena.allocator(), args("/bin/box --verbose head", &.{}), .{});
+    try std.testing.expect(itself.parsed.verbose);
+    try std.testing.expectEqual(10, itself.parsed.command.?.head.lines);
+    var diagnostic: ensign.Diagnostic = .{};
+    try std.testing.expectError(error.UnknownOption, ensign.parseArgs(Box, arena.allocator(), args("head --verbos", &.{}), .{ .diagnostic = &diagnostic }));
+    var buffer: [128]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buffer);
+    try diagnostic.writeMessage(&w);
+    try std.testing.expectEqualStrings("box head: unknown option '--verbos'", w.buffered());
+}

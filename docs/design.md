@@ -18,7 +18,7 @@ slice, help and completion scripts need no operating system; `process.zig` alone
 | `lookup.zig` | Names to numbers: a table built at compile time, a few names compared in turn, more by one hash and usually one comparison |
 | `origin.zig` | What gave each field its value: `Origins(T)`, shaped as the arguments |
 | `parse.zig` | The command line read once against the model, one frame per command |
-| `diagnostic.zig` | What went wrong, in words, with the nearest known name |
+| `diagnostic.zig` | What went wrong, in words, with the nearest known name, and the warnings of what is deprecated |
 | `outline.zig` | What a person reads about a command: its sections, each row's term in marked pieces, its help and notes |
 | `help.zig`, `text.zig` | Usage lines and help pages (`Pages(chain, names)`, one comptime page per command), wrapped by Unicode line breaking, never inside an ASCII word |
 | `files.zig` | Arguments read from a file, within the declaration's bounds |
@@ -60,6 +60,12 @@ spellings, and what each takes.
   every shell that shows a description shows it. Aliases and `ignore_case` stand there too, so one word is read as two
   values only where the declaration does not compile. Completions offer the names alone.
 - **Aliases** are shown beside the name, `hidden_aliases` nowhere: a name kept for old scripts is not advice.
+- **Deprecated** is hidden, read, and said when it is used. The parser prints nothing: it adds a `Warning` to the caller's list, once an
+  option, and `parseOrExit` alone writes them, after the arguments have parsed. The text is what to do instead, so none can be left out.
+- **Details** are the one difference between `-h` and `--help`. A page without any is the same page for both, so
+  nothing is ever left out unsaid; the brief page ends by naming the long one.
+- **Help that nobody asked for** (`help_when_empty`) is a mistake's answer, not a request's: standard error, status 2. A script that
+  loses its arguments fails.
 - **Colour** is a property of the output: `Style` holds the width and whether to colour, and `terminalStyle` reads both
   from the file, `NO_COLOR` and `TERM`. The pieces of a term carry what they are, never a colour, so width is
   measured on text without escapes.
@@ -86,7 +92,8 @@ structs themselves, the command's arguments first: each declares its own relatio
   (`--color=never`, `-cnever`), as getopt's optional arguments do: a separate word is never guessed at.
 - **Several values.** `[N]T` takes N: the type says how many, and the value holds them without an allocation. A
   `delimiter` puts them in one argument instead, which is also what lets a variable give them. A list
-  option does not take an open number of words an occurrence: where they end would depend on what follows.
+  option does not take an open number of words an occurrence: where they end would depend on what follows. `least` and
+  `most` count a list's values over all its occurrences, when it is given at all; its default is empty or within them.
 
 ## The parse
 
@@ -96,6 +103,10 @@ an implied option implies in turn), `requires`, `required_groups` (exactly one g
 required options, positionals. Given means the command line or the environment; the command line wins over the
 environment, the environment over an implied value, and that over the default (an implied value is a conditional
 default). A missing need is `MissingOption` with the problem `required_by` or `missing_one`, so `Error` keeps its set.
+An option given `alone` is checked first, against what
+the command line gave and not the environment, which nobody typed beside it; it lifts `requires` and
+`required_groups`. It cannot lift a field without a default, whose value would be undefined, so the two do not compile in one command.
+*Required unless* another is given is a required group of both, and has no name of its own.
 A `requires` with `when` applies only while the options named there hold those values, whatever gave them.
 
 - **Where a value came from.** `Options(T).origins` points at an `Origins(T)`, a struct of the same fields that holds an
@@ -105,6 +116,9 @@ A `requires` with `when` applies only while the options named there hold those v
   cores. `mistake` makes the parser's `Diagnostic` from the parsed value, which says which command was chosen, and
   the field at fault; `exitWith` prints it as `parseOrExit` does. There is no check hook in the
   declaration: it would run before the program can open anything, and be a second way.
+- **Several names.** `multicall` puts the subcommand's name before the arguments where the process was started under it, in
+  `parseArgs`, which alone sees the name; the parser, its messages and its help know only `box ls`. A completion script is for the
+  program's own name.
 - **Arguments from a file.** `argument_files` turns `@path` into the lines of that file, one argument a line with no quoting,
   only where the parser would read an option, a command or a positional: never as an option's value, after `--`, or as one
   of the arguments passed on as given, the first included, since the program wrapped may read `@path` itself. The declaration states the most bytes, over all the files of one command line, and the

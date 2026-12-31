@@ -195,6 +195,14 @@ const rejected = [_]struct { name: []const u8, error_text: []const u8 }{
     .{ .name = "values_alias_taken", .error_text = "values_alias_taken.T.color: 'auto' is read as auto and as always" },
     .{ .name = "values_case_taken", .error_text = "values_case_taken.T.unit: 'M' is read as m and as M" },
     .{ .name = "ignore_case_no_enum", .error_text = "ignore_case_no_enum.T.level: .ignore_case is for the values of an enum, and the field takes none" },
+    .{ .name = "deprecated_required", .error_text = "deprecated_required.T.out: a deprecated option cannot be required; give it a default" },
+    .{ .name = "alone_beside_required", .error_text = "alone_beside_required.T: --list is given alone, and --file is required; give that a default, or make it optional" },
+    .{ .name = "alone_beside_command", .error_text = "alone_beside_command.T: --list is given alone, and a subcommand is required; make the field command optional" },
+    .{ .name = "alone_requires", .error_text = "alone_requires.T: --list requires --all, and one of them is given alone" },
+    .{ .name = "count_no_list", .error_text = "count_no_list.T.level: .least and .most count the values of a list, and the field is none" },
+    .{ .name = "count_crossed", .error_text = "count_crossed.T.at: .most allows fewer values than one, or than .least" },
+    .{ .name = "count_default", .error_text = "count_default.T.at: the default holds another number of values than .least and .most allow" },
+    .{ .name = "multicall_unnamed", .error_text = "multicall_unnamed.T: .multicall needs .name: the process may have the name of a subcommand" },
     .{ .name = "mistake_elsewhere", .error_text = "mistake_elsewhere.Other is no command of mistake_elsewhere.T" },
 };
 

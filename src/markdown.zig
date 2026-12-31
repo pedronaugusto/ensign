@@ -68,11 +68,15 @@ fn Page(comptime c: outline.Command) type {
             try w.writeByte('\n');
             if (s.about.len != 0) try paragraphs(w, s.about, "");
             try w.writeAll("\n```text\n");
-            try text.writeEscaped(w, program);
-            inline for (c.names) |name| try w.writeAll(" " ++ name);
-            inline for (comptime outline.usageWords(info)) |word| try w.writeAll(" " ++ comptime outline.spaced(word));
-            try w.writeAll("\n```\n");
+            inline for (comptime outline.usage(info)) |words| {
+                try text.writeEscaped(w, program);
+                inline for (c.names) |name| try w.writeAll(" " ++ name);
+                inline for (words) |word| try w.writeAll(" " ++ comptime outline.spaced(word));
+                try w.writeByte('\n');
+            }
+            try w.writeAll("```\n");
             if (s.description.len != 0) try paragraphs(w, s.description, "");
+            if (s.details.len != 0) try paragraphs(w, s.details, "");
             const deeper = @min(level + 1, 6);
             for (comptime outline.sections(c.chain)) |section| {
                 try writeHeading(w, deeper, section.heading);
@@ -116,6 +120,7 @@ fn writeRow(w: *Writer, row: outline.Row) Writer.Error!void {
     try w.splatByteAll('`', run + 1);
     try w.writeByte('\n');
     if (row.description.len != 0) try paragraphs(w, row.description, "  ");
+    if (row.details.len != 0) try paragraphs(w, row.details, "  ");
 }
 
 /// The longest run of backticks in `bytes`.

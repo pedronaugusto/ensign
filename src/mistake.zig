@@ -106,7 +106,7 @@ fn spelled(comptime C: type, comptime field: []const u8) Named {
     @setEvalBranchQuota(text.branch_quota);
     const i = model.info(C);
     for (i.options) |o| {
-        if (std.mem.eql(u8, o.key, field)) return .{ .name = "--" ++ o.long, .with_value = outline.spelledWithValue(o), .option = true, .env = o.meta.env };
+        if (std.mem.eql(u8, o.key, field)) return .{ .name = "--" ++ o.long, .with_value = outline.spelledWithValue(o), .option = true, .env = o.shownEnv() };
     }
     for (i.positionals) |p| {
         if (std.mem.eql(u8, p.key, field)) return .{ .name = outline.positional(p), .with_value = outline.positional(p), .option = false, .env = null };

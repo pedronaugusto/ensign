@@ -19,6 +19,7 @@ const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
 const Diagnostic = diagnostic.Diagnostic;
 const Page = diagnostic.Page;
+const Warning = diagnostic.Warning;
 
 /// What parsing can fail with. Each error but `OutOfMemory` and `Canceled` fills the
 /// `Diagnostic` when one is given.
@@ -27,11 +28,13 @@ pub const Error = error{
     UnknownOption,
     /// A subcommand name the command does not have.
     UnknownCommand,
-    /// An argument past the last positional.
+    /// An argument past the last positional, or past the most values it takes.
     UnexpectedArgument,
-    /// An option that takes a value came last.
+    /// An option that takes a value came last, or a list has fewer values than
+    /// it takes.
     MissingValue,
-    /// A flag or count was written `--name=value`.
+    /// A flag or count was written `--name=value`, or an option's list has more
+    /// values than it takes.
     UnexpectedValue,
     /// A value that does not parse as the option's type.
     InvalidValue,
@@ -73,6 +76,10 @@ pub fn Options(comptime T: type) type {
         diagnostic: ?*Diagnostic = null,
         /// Filled when the arguments parse: what gave each field its value.
         origins: ?*origin.Origins(T) = null,
+        /// Each deprecated option and subcommand that is used is added, once;
+        /// null, nothing is said of them. The list is allocated as those of
+        /// the arguments are, and the caller releases it, also when parsing fails.
+        warnings: ?*std.ArrayList(Warning) = null,
     };
 }
 
@@ -80,9 +87,15 @@ pub fn Options(comptime T: type) type {
 pub const Help = struct {
     page: *const Page,
     program: []const u8,
+    /// It was asked for by the short flag, which leaves the `details` out.
+    brief: bool = false,
+    /// Somebody asked. False where a command that declares `help_when_empty`
+    /// was given nothing: the program writes the page to standard error and
+    /// exits as for a mistake.
+    asked: bool = true,
 
     pub fn write(h: Help, w: *Writer, style: text.Style) Writer.Error!void {
-        return h.page.writeHelp(w, h.program, style);
+        return (if (h.brief) h.page.writeBrief else h.page.writeHelp)(w, h.program, style);
     }
 };
 
@@ -130,6 +143,7 @@ pub fn parseFrom(comptime T: type, gpa: Allocator, cursor: anytype, options: Opt
         .gpa = gpa,
         .environ = options.environ,
         .diagnostic = options.diagnostic,
+        .warnings = options.warnings,
         .program = options.name orelse s.name orelse "program",
     };
     if (comptime s.argument_files) |bounds| {
@@ -143,7 +157,7 @@ fn parseRoot(comptime T: type, st: *State, cursor: anytype, origins: ?*origin.Or
     var out: T = defaults(T);
     var root: Frame(&.{T}, &.{}, void) = .{ .out = &out, .parent = {}, .origins = origins };
     root.run(st, cursor) catch |err| switch (err) {
-        error.HelpRequested => return .{ .help = .{ .page = st.page.?, .program = st.program } },
+        error.HelpRequested => return .{ .help = .{ .page = st.page.?, .program = st.program, .brief = st.brief, .asked = st.asked } },
         error.VersionRequested => return .{ .version = .{ .program = st.program, .version = st.version } },
         else => |e| return e,
     };
@@ -155,8 +169,17 @@ const State = struct {
     environ: ?*const std.process.Environ.Map,
     diagnostic: ?*Diagnostic,
     program: []const u8,
+    warnings: ?*std.ArrayList(Warning),
     page: ?*const Page = null,
     version: []const u8 = "",
+    brief: bool = false,
+    asked: bool = true,
+
+    /// Adds a warning of `used`, which the command at `page` declares.
+    fn warn(st: *State, page: *const Page, used: []const u8, env: ?[]const u8, instead: []const u8) error{OutOfMemory}!void {
+        const list = st.warnings orelse return;
+        try list.append(st.gpa, .{ .page = page, .program = st.program, .used = used, .env = env, .instead = instead });
+    }
 
     fn fail(st: *State, err: Error, d: Diagnostic) Error {
         if (st.diagnostic) |out| {
@@ -299,6 +322,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
 
         comptime {
             for (chain[0 .. chain.len - 1]) |Above| model.checkBelow(model.info(Above), info);
+            if (chain.len != 1 and s.multicall) @compileError("ensign: " ++ @typeName(C) ++ ": .multicall is the whole program's; declare it at the root");
             if (chain.len != 1 and s.argument_files != null) @compileError("ensign: " ++ @typeName(C) ++ ": .argument_files is the whole command line's; declare it at the root");
         }
 
@@ -401,7 +425,9 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             st.page = &Pg.page;
             defer inline for (@typeInfo(Lists).@"struct".field_names) |name| @field(self.lists, name).deinit(st.gpa);
             var only_positionals = false;
+            var empty = s.help_when_empty;
             while (cursor.next()) |arg| {
+                empty = false;
                 if (only_positionals) {
                     try self.positionalArg(st, cursor, arg);
                 } else if ((comptime reads(@TypeOf(cursor))) and arg.len > 1 and arg[0] == '@' and !self.rawNext()) {
@@ -419,6 +445,10 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 } else {
                     try self.positionalArg(st, cursor, arg);
                 }
+            }
+            if (empty) {
+                st.asked = false;
+                return error.HelpRequested;
             }
             return self.finish(st);
         }
@@ -512,7 +542,10 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                             continue;
                         }
                     }
-                    if (s.help) |f| if (f.short == c) return self.request(st, null, "", error.HelpRequested);
+                    if (s.help) |f| if (f.short == c) {
+                        st.brief = true;
+                        return self.request(st, null, "", error.HelpRequested);
+                    };
                     if (info.version()) |f| if (f.short == c) return self.request(st, null, "", error.VersionRequested);
                     if (k == 1 and self.rawNext()) return self.takeRaw(st, cursor, arg);
                     return st.fail(error.UnknownOption, .{ .problem = .unknown_option, .argument = &dashes[c] });
@@ -555,6 +588,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
         }
 
         fn applyOption(self: *Self, st: *State, cursor: anytype, comptime o: model.Opt, spelled: []const u8, attached: ?[]const u8, negated: bool) Error!void {
+            if (o.meta.deprecated) |instead| if (!self.seen.isSet(o.index)) try st.warn(&Pg.page, "--" ++ o.long, null, instead);
             self.seen.set(o.index);
             self.given.set(o.index);
             switch (o.kind) {
@@ -685,6 +719,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 inline 0...c.list.len - 1 => |i| {
                     const sub = c.list[i];
                     if (sub.external) unreachable else { // unreachable: the table holds no external variant
+                        if (sub.meta.deprecated) |instead| try st.warn(&Pg.page, sub.name, null, instead);
                         const P = sub.Arguments();
                         var payload: P = defaults(P);
                         var origins: origin.Origins(P) = .{};
@@ -734,14 +769,14 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 };
             };
             self.implied();
-            try self.relations(st);
+            if (!try self.givenAlone(st)) try self.relations(st);
             inline for (info.options) |o| {
                 if (o.required and !self.given.isSet(o.index))
-                    return st.fail(error.MissingOption, .{ .problem = .missing_option, .option = comptime outline.spelledWithValue(o), .env = o.meta.env });
+                    return st.fail(error.MissingOption, .{ .problem = .missing_option, .option = comptime outline.spelledWithValue(o), .env = comptime o.shownEnv() });
             }
-            inline for (info.positionals, 0..) |p, i| {
-                const has = if (p.kind == .list) self.owned.isSet(slot(p)) else self.positional > i;
-                if (p.required and !has) return st.fail(error.MissingArgument, .{ .problem = .missing_argument, .option = outline.positional(p) });
+            inline for (info.options ++ info.positionals) |o| if (o.meta.least != 0 or o.meta.most != null) try self.counted(st, o);
+            inline for (info.positionals) |p| {
+                if (p.required and !self.took(p)) return st.fail(error.MissingArgument, .{ .problem = .missing_argument, .option = outline.positional(p) });
             }
             if (info.commands) |c| if (!c.optional and !self.chose)
                 return st.fail(error.MissingCommand, .{ .problem = .missing_command, .expected = comptime commandList(c) });
@@ -755,12 +790,50 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 model.reach(o.path, out).* = if (self.seen.isSet(o.index)) .command_line else if (self.inherited.isSet(o.index)) .environment else if (self.given.isSet(o.index)) .implied else .default;
             }
             inline for (info.positionals) |p| {
-                const has = if (p.kind == .list) self.owned.isSet(slot(p)) else self.positional > p.index;
-                model.reach(p.path, out).* = if (has) .command_line else .default;
+                model.reach(p.path, out).* = if (self.took(p)) .command_line else .default;
             }
             if (info.commands) |c| if (!self.chose) {
                 @field(out, c.field) = null;
             };
+        }
+
+        /// Whether the command line gave the positional `p`.
+        fn took(self: *const Self, comptime p: model.Opt) bool {
+            return if (p.kind == .list) self.owned.isSet(slot(p)) else self.positional > p.index;
+        }
+
+        /// That the list `o`, where it was given, holds as many values as it takes.
+        fn counted(self: *const Self, st: *State, comptime o: model.Opt) Error!void {
+            if (!self.owned.isSet(slot(o))) return;
+            const n = model.reach(o.path, self.out).len;
+            const few = n < o.meta.least;
+            if (!few and n <= o.meta.most orelse n) return;
+            const err = if (few) error.MissingValue else if (o.positional) error.UnexpectedArgument else error.UnexpectedValue;
+            const env = if (!o.positional and self.inherited.isSet(o.index)) o.meta.env else null;
+            return st.fail(err, .{ .problem = if (few) .too_few else .too_many, .option = comptime display(o), .expected = comptime outline.bounds(o), .count = n, .env = env });
+        }
+
+        /// Whether the command line gave an option that is given alone, and
+        /// that nothing was given beside it.
+        fn givenAlone(self: *const Self, st: *State) Error!bool {
+            inline for (info.options) |o| if (o.meta.alone) if (self.seen.isSet(o.index)) {
+                const other = self.beside(o.index) orelse return true;
+                return st.fail(error.Conflict, .{ .problem = .conflict, .option = "--" ++ o.long, .other = other });
+            };
+            return false;
+        }
+
+        /// What the command line gave beside the option at `index`, as help
+        /// spells it.
+        fn beside(self: *const Self, comptime index: usize) ?[]const u8 {
+            inline for (info.options) |o| {
+                if (o.index != index and self.seen.isSet(o.index)) return "--" ++ o.long;
+            }
+            inline for (info.positionals) |p| if (self.took(p)) return comptime outline.positional(p);
+            if (info.commands) |c| if (self.chose) switch (if (c.optional) @field(self.out, c.field).? else @field(self.out, c.field)) {
+                inline else => |_, tag| return comptime c.tagged(@tagName(tag)).name,
+            };
+            return null;
         }
 
         fn slot(comptime o: model.Opt) usize {
@@ -862,7 +935,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                 if (self.given.isSet(subject.index) and value.holds(part.T, model.reach(part.path, self.out), r.when)) inline for (r.needs) |f| {
                     const need = info.options[comptime indexOf(part, f)];
                     if (!self.given.isSet(need.index))
-                        return st.fail(error.MissingOption, .{ .problem = .required_by, .option = comptime outline.spelledWithValue(need), .other = comptime outline.spaced(outline.condition(info, part, r)), .env = need.meta.env });
+                        return st.fail(error.MissingOption, .{ .problem = .required_by, .option = comptime outline.spelledWithValue(need), .other = comptime outline.spaced(outline.condition(info, part, r)), .env = comptime need.shownEnv() });
                 };
             }
             inline for (rules.required_groups) |group| {
@@ -897,6 +970,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
                     self.owned.set(slot(o));
                 },
             }
+            if (o.meta.deprecated) |instead| try st.warn(&Pg.page, "--" ++ o.long, name, instead);
             self.given.set(o.index);
             self.inherited.set(o.index);
         }

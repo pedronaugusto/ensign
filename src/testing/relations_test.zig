@@ -286,3 +286,64 @@ test "render writes what a rule needs only while it holds" {
     try std.testing.expectEqualStrings("--seed=7", bound[1]);
     try std.testing.expectEqual(9, (try support.parsed(Pick, bound)).level);
 }
+
+const Fetch = struct {
+    list: bool = false,
+    jobs: u16 = 1,
+    token: ?[]const u8 = null,
+    anonymous: bool = false,
+    tags: []const []const u8 = &.{},
+    names: []const []const u8 = &.{},
+
+    pub const spec: ensign.Spec(@This()) = .{
+        .name = "fetch",
+        .options = .{
+            .list = .{ .short = 'l', .alone = true, .help = "List what there is" },
+            .jobs = .{ .env = "FETCH_JOBS" },
+            .names = .{ .positional = true },
+        },
+        // `--token` is required unless `--anonymous` is given.
+        .required_groups = &.{&.{ .token, .anonymous }},
+    };
+};
+
+test "an option given alone lifts a required group, and nothing stands beside it" {
+    try std.testing.expect((try support.parsed(Fetch, &.{"--list"})).list);
+    try support.fails(Fetch, &.{}, error.MissingOption, "fetch: missing one of '--token', '--anonymous'");
+    try support.fails(Fetch, &.{ "-l", "--jobs=2" }, error.Conflict, "fetch: '--list' cannot be used with '--jobs'");
+    try support.fails(Fetch, &.{ "--tags=a", "--list" }, error.Conflict, "fetch: '--list' cannot be used with '--tags'");
+    try support.fails(Fetch, &.{ "--list", "a", "b" }, error.Conflict, "fetch: '--list' cannot be used with '[NAMES]...'");
+    // A variable is nothing the person gave beside it.
+    var env = try support.environ(&.{.{ "FETCH_JOBS", "4" }});
+    defer env.deinit();
+    const v = try support.parsedWith(Fetch, &.{"--list"}, .{ .environ = &env });
+    try std.testing.expectEqual(4, v.jobs);
+}
+
+test "an option given alone stands beside no subcommand" {
+    const T = struct {
+        version_list: bool = false,
+        command: ?union(enum) { run: struct { files: []const []const u8 = &.{} }, stop } = null,
+        pub const spec: ensign.Spec(@This()) = .{ .name = "tool", .options = .{ .version_list = .{ .alone = true } } };
+    };
+    _ = try support.parsed(T, &.{"--version-list"});
+    try support.fails(T, &.{ "--version-list", "stop" }, error.Conflict, "tool: '--version-list' cannot be used with 'stop'");
+    // The lists of the subcommand that was read are released.
+    try support.fails(T, &.{ "--version-list", "run", "--files=a" }, error.Conflict, "tool: '--version-list' cannot be used with 'run'");
+}
+
+test "render writes an option given alone by itself, and refuses what stands beside it" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const alone = try ensign.render(Fetch, arena.allocator(), .{ .list = true });
+    try std.testing.expectEqual(1, alone.len);
+    try std.testing.expectEqualStrings("--list", alone[0]);
+    try std.testing.expectError(error.Unrepresentable, ensign.render(Fetch, arena.allocator(), .{ .list = true, .jobs = 2 }));
+    try std.testing.expectError(error.Unrepresentable, ensign.render(Fetch, arena.allocator(), .{ .list = true, .names = &.{"a"} }));
+}
+
+test "help says an option is given alone" {
+    var buffer: [1024]u8 = undefined;
+    const page = try support.helpPage(Fetch, &.{"--help"}, 80, &buffer);
+    try std.testing.expect(std.mem.find(u8, page, "List what there is [given alone]") != null);
+}

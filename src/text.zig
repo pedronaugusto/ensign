@@ -15,16 +15,17 @@ pub const Style = struct {
 };
 
 /// What a coloured piece of text is.
-pub const Role = enum { heading, name, mistake };
+pub const Role = enum { heading, name, mistake, warning };
 
 /// Starts `role`'s colour where `style` has colours; `plain` ends it.
 pub fn paint(w: *Writer, style: Style, role: Role) Writer.Error!void {
     if (!style.color) return;
-    // Select Graphic Rendition, ECMA-48 8.3.117: 1 bold, 31 red, 36 cyan.
+    // Select Graphic Rendition, ECMA-48 8.3.117: 1 bold, 31 red, 33 yellow, 36 cyan.
     try w.writeAll(switch (role) {
         .heading => "\x1b[1m",
         .name => "\x1b[36m",
         .mistake => "\x1b[1;31m",
+        .warning => "\x1b[1;33m",
     });
 }
 

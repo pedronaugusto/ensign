@@ -117,6 +117,11 @@ pub const Opt = struct {
         return out;
     }
 
+    /// The variable it reads, where a person is told of it.
+    pub fn shownEnv(comptime o: Opt) ?[]const u8 {
+        return if (o.meta.hide_env) null else o.meta.env;
+    }
+
     /// The field's default, when it has one.
     pub fn default(comptime o: Opt) ?o.Field {
         return o.attrs.defaultValue(o.Field);
@@ -313,7 +318,7 @@ const Place = struct { path: []const [:0]const u8, key: [:0]const u8, index: usi
 /// command's to say.
 fn checkShared(comptime T: type, comptime s: spec.Spec(T)) void {
     const none: spec.Spec(T) = .{};
-    const said: ?[]const u8 = if (s.name != null) "name" else if (s.version != null) "version" else if (s.about.len != 0) "about" else if (s.description.len != 0) "description" else if (s.groups.len != 0) "groups" else if (s.examples.len != 0) "examples" else if (s.sections.len != 0) "sections" else if (s.help_command != null) "help_command" else if (s.argument_files != null) "argument_files" else if (!sameFlag(s.help, none.help)) "help" else if (!sameFlag(s.version_flag, none.version_flag)) "version_flag" else null;
+    const said: ?[]const u8 = if (s.name != null) "name" else if (s.version != null) "version" else if (s.about.len != 0) "about" else if (s.description.len != 0) "description" else if (s.details.len != 0) "details" else if (s.usage.len != 0) "usage" else if (s.help_when_empty) "help_when_empty" else if (s.multicall) "multicall" else if (s.groups.len != 0) "groups" else if (s.examples.len != 0) "examples" else if (s.sections.len != 0) "sections" else if (s.help_command != null) "help_command" else if (s.argument_files != null) "argument_files" else if (!sameFlag(s.help, none.help)) "help" else if (!sameFlag(s.version_flag, none.version_flag)) "version_flag" else null;
     if (said) |field| @compileError("ensign: " ++ @typeName(T) ++ ": ." ++ field ++ " is a command's to say; a struct of options spells options and gives their relations");
 }
 
@@ -364,7 +369,11 @@ fn subsOf(comptime T: type, comptime field: [:0]const u8, comptime F: type, comp
     var externals = 0;
     for (u.field_names, u.field_types) |tag, P| {
         if (P != void and @typeInfo(P) != .@"struct") @compileError("ensign: subcommand " ++ tag ++ " of " ++ @typeName(T) ++ " holds a " ++ @typeName(P) ++ "; a subcommand holds a struct or nothing");
-        const meta = @field(s.commands, tag);
+        var meta: spec.Command = @field(s.commands, tag);
+        if (meta.deprecated) |instead| {
+            if (instead.len == 0) @compileError("ensign: " ++ @typeName(T) ++ "." ++ tag ++ ": .deprecated says what to use instead");
+            meta.hidden = true;
+        }
         const aliases = meta.aliases ++ meta.hidden_aliases;
         const external = P == spec.External;
         if (external) {
@@ -395,6 +404,7 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
         if (written.env) |env| spelled.env = how.env_prefix ++ env;
     }
     if (written.section == null) spelled.section = how.section;
+    if (written.deprecated != null) spelled.hidden = true;
     const meta = spelled;
     const names_none = written.long == null and written.short == null;
     const has_default = attrs.default_value_ptr != null;
@@ -434,6 +444,16 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
     if (kind != .flag and kind != .count) checkValue(where, Value);
     checkValues(where, Value, kind, meta);
     if (meta.delimiter != null and kind != .list and kind != .several) @compileError("ensign: " ++ where ++ ": a delimiter separates several values, and the field holds one; make it a list or an array");
+    if (meta.least != 0 or meta.most != null) checkCount(where, meta, kind, if (has_default) attrs.defaultValue(F).? else null);
+    if (meta.deprecated) |instead| {
+        if (meta.positional) @compileError("ensign: " ++ where ++ ": .deprecated is for an option; a positional cannot be hidden from the line it stands in");
+        if (instead.len == 0) @compileError("ensign: " ++ where ++ ": .deprecated says what to use instead");
+        if (!has_default and !optional) @compileError("ensign: " ++ where ++ ": a deprecated option cannot be required; give it a default");
+    }
+    if (meta.alone) {
+        if (meta.positional) @compileError("ensign: " ++ where ++ ": .alone is for an option");
+        if (meta.env != null) @compileError("ensign: " ++ where ++ ": an option given alone is given on the command line; it reads no variable");
+    }
     if (meta.raw) {
         if (!meta.positional or kind != .list or kinds.of(Value) != .text) @compileError("ensign: " ++ where ++ ": raw arguments are a positional list of text, []const []const u8");
         if (meta.delimiter != null) @compileError("ensign: " ++ where ++ ": raw arguments are taken as given; a delimiter would split them");
@@ -474,6 +494,17 @@ fn option(comptime T: type, comptime name: [:0]const u8, comptime F: type, compt
         .shows_negation = kind == .flag and meta.negatable and (optional or (has_default and attrs.defaultValue(F).? == true)),
         .bare = bare,
     };
+}
+
+/// That a list's bounds can be met, and that its default, which holds when
+/// nothing is given, is empty or meets them.
+fn checkCount(comptime where: []const u8, comptime meta: spec.Option, comptime kind: Kind, comptime default: anytype) void {
+    if (kind != .list) @compileError("ensign: " ++ where ++ ": .least and .most count the values of a list, and the field is none");
+    if (meta.most) |most| {
+        if (most == 0 or most < meta.least) @compileError("ensign: " ++ where ++ ": .most allows fewer values than one, or than .least");
+    }
+    if (@TypeOf(default) == @TypeOf(null)) return;
+    if (default.len != 0 and (default.len < meta.least or default.len > meta.most orelse default.len)) @compileError("ensign: " ++ where ++ ": the default holds another number of values than .least and .most allow");
 }
 
 fn isList(comptime F: type) bool {
@@ -623,6 +654,7 @@ fn checkRelations(comptime i: Info, comptime part: Part) void {
         for (r.needs) |f| {
             const need = optionNamed(i, part, @tagName(f), "requires");
             if (need.index == subject.index) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " requires itself");
+            if (subject.meta.alone or need.meta.alone) @compileError("ensign: " ++ where ++ ": --" ++ subject.long ++ " requires --" ++ need.long ++ ", and one of them is given alone");
         }
         for (@typeInfo(@TypeOf(r.when)).@"struct".field_names) |name| {
             if (@field(r.when, name) == null) continue;
@@ -659,6 +691,15 @@ fn checkOwn(comptime i: Info) void {
     const where = @typeName(i.T);
     for (i.options) |o| {
         if (o.bare and o.optional and i.bareValue(o) == null) @compileError("ensign: " ++ where ++ ": --" ++ o.long ++ " given without a value holds null, which is what it holds when it is not given; name a value");
+        if (o.meta.alone) {
+            for (i.options ++ i.positionals) |other| if (other.required) @compileError("ensign: " ++ where ++ ": --" ++ o.long ++ " is given alone, and " ++ (if (other.positional) other.field else "--" ++ other.long) ++ " is required; give that a default, or make it optional");
+            if (i.commands) |c| if (!c.optional) @compileError("ensign: " ++ where ++ ": --" ++ o.long ++ " is given alone, and a subcommand is required; make the field " ++ c.field ++ " optional");
+        }
+    }
+    for (s.usage) |line| if (line.len == 0) @compileError("ensign: " ++ where ++ ": a line of .usage is empty");
+    if (s.multicall) {
+        if (i.commands == null) @compileError("ensign: " ++ where ++ ": .multicall runs a subcommand by the program's name, and there are none");
+        if (s.name == null) @compileError("ensign: " ++ where ++ ": .multicall needs .name: the process may have the name of a subcommand");
     }
     if (s.argument_files) |bounds| {
         if (bounds.max_bytes == 0 or bounds.max_depth == 0) @compileError("ensign: " ++ where ++ ": .argument_files that hold nothing are none; give .max_bytes and .max_depth at least 1, or leave it out");

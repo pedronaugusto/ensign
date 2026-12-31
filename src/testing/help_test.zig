@@ -307,3 +307,125 @@ test "a mistake is coloured where asked, and its message alone never is" {
     try diagnostic.writeMessage(&w);
     try std.testing.expectEqualStrings("app: unknown option '--nope'", w.buffered());
 }
+
+const Sync = struct {
+    token: []const u8 = "dev-only",
+    jobs: u16 = 4,
+    path: []const u8,
+
+    pub const spec: ensign.Spec(@This()) = .{
+        .name = "sync",
+        .about = "Keep two folders alike",
+        .description = "What changed last wins.",
+        .details = "Times are compared to the second, and a tie keeps both files.",
+        .options = .{
+            .token = .{ .env = "SYNC_TOKEN", .hide_default = true, .hide_env = true, .help = "Who asks" },
+            .jobs = .{ .short = 'j', .help = "Files at once", .details = "More than the disk can serve make it slower." },
+            .path = .{ .positional = true, .help = "The folder", .details = "It is made where there is none." },
+        },
+    };
+};
+
+test "-h leaves the details out and says where they are, --help shows them" {
+    var buffer: [1024]u8 = undefined;
+    try std.testing.expectEqualStrings(
+        \\Keep two folders alike
+        \\
+        \\Usage: sync [options] <PATH>
+        \\
+        \\What changed last wins.
+        \\
+        \\Arguments:
+        \\  <PATH>               The folder
+        \\
+        \\Options:
+        \\      --token <TOKEN>  Who asks
+        \\  -j, --jobs <JOBS>    Files at once [default: 4]
+        \\  -h, --help           Print help
+        \\
+        \\'sync --help' says more.
+        \\
+    , try support.helpPage(Sync, &.{"-h"}, 80, &buffer));
+    try std.testing.expectEqualStrings(
+        \\Keep two folders alike
+        \\
+        \\Usage: sync [options] <PATH>
+        \\
+        \\What changed last wins.
+        \\
+        \\Times are compared to the second, and a tie keeps both files.
+        \\
+        \\Arguments:
+        \\  <PATH>               The folder
+        \\                       It is made where there is none.
+        \\
+        \\Options:
+        \\      --token <TOKEN>  Who asks
+        \\  -j, --jobs <JOBS>    Files at once [default: 4]
+        \\                       More than the disk can serve make it slower.
+        \\  -h, --help           Print help
+        \\
+    , try support.helpPage(Sync, &.{"--help"}, 80, &buffer));
+    var w: std.Io.Writer = .fixed(&buffer);
+    try ensign.writeHelp(Sync, &w, .{ .brief = true });
+    try std.testing.expect(std.mem.endsWith(u8, w.buffered(), "'sync --help' says more.\n"));
+}
+
+test "a page without details is the same for -h and --help" {
+    const T = struct { fast: bool = false };
+    var short: [512]u8 = undefined;
+    var long: [512]u8 = undefined;
+    try std.testing.expectEqualStrings(try support.helpPage(T, &.{"--help"}, 80, &long), try support.helpPage(T, &.{"-h"}, 80, &short));
+}
+
+test "a hidden variable is read, and a missing option does not name it" {
+    const T = struct {
+        token: []const u8,
+        pub const spec: ensign.Spec(@This()) = .{ .name = "t", .options = .{ .token = .{ .env = "T_TOKEN", .hide_env = true } } };
+    };
+    var env = try support.environ(&.{.{ "T_TOKEN", "x" }});
+    defer env.deinit();
+    try std.testing.expectEqualStrings("x", (try support.parsedWith(T, &.{}, .{ .environ = &env })).token);
+    try support.fails(T, &.{}, error.MissingOption, "t: missing option '--token <TOKEN>'");
+}
+
+const Move = struct {
+    list: bool = false,
+    paths: []const []const u8 = &.{},
+    pub const spec: ensign.Spec(@This()) = .{
+        .name = "move",
+        .usage = &.{ "[options] <FROM>... <TO>", "--list" },
+        .options = .{ .paths = .{ .positional = true, .hidden = true } },
+        .help_when_empty = true,
+    };
+};
+
+test "a usage of the declaration's own stands in place of the generated one, a line each" {
+    var buffer: [512]u8 = undefined;
+    try std.testing.expectEqualStrings(
+        \\Usage: move [options] <FROM>... <TO>
+        \\       move --list
+        \\
+        \\Options:
+        \\      --list
+        \\  -h, --help  Print help
+        \\
+    , try support.helpPage(Move, &.{"--help"}, 80, &buffer));
+}
+
+test "a command given nothing answers with its help, which nobody asked for" {
+    const none = try ensign.parse(Move, std.testing.allocator, &.{}, .{});
+    try std.testing.expect(!none.help.asked);
+    const asked = try ensign.parse(Move, std.testing.allocator, &.{"-h"}, .{});
+    try std.testing.expect(asked.help.asked);
+    try std.testing.expect((try support.parsed(Move, &.{"--list"})).list);
+    const T = struct {
+        fast: bool = false,
+        command: ?union(enum) { move: Move, stop } = null,
+        pub const spec: ensign.Spec(@This()) = .{ .name = "tool" };
+    };
+    _ = try support.parsed(T, &.{});
+    const below = try ensign.parse(T, std.testing.allocator, &.{ "--fast", "move" }, .{});
+    try std.testing.expectEqualStrings("move", below.help.page.path);
+    try std.testing.expect(!below.help.asked);
+}

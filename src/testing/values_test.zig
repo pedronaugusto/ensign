@@ -266,3 +266,52 @@ test "render refuses a list item holding its delimiter" {
     const args = try ensign.render(Split, arena.allocator(), .{ .tags = &.{ "a", "b" } });
     try std.testing.expectEqual(@as(usize, 2), args.len);
 }
+
+const Merge = struct {
+    into: []const []const u8 = &.{},
+    points: []const u16 = &.{},
+    files: []const []const u8,
+
+    pub const spec: ensign.Spec(@This()) = .{
+        .name = "merge",
+        .options = .{
+            .into = .{ .most = 2, .short = 'i' },
+            .points = .{ .least = 2, .most = 4, .delimiter = ',', .env = "MERGE_POINTS", .help = "Where" },
+            .files = .{ .positional = true, .least = 2 },
+        },
+    };
+};
+
+test "a list takes at least and at most as many values as it says" {
+    const v = try support.parsed(Merge, &.{ "--points=1,2,3", "a", "b" });
+    defer ensign.free(Merge, std.testing.allocator, &v);
+    try std.testing.expectEqualSlices(u16, &.{ 1, 2, 3 }, v.points);
+    try support.fails(Merge, &.{"a"}, error.MissingValue, "merge: '<FILES>...' takes at least 2 values, but was given 1");
+    try support.fails(Merge, &.{}, error.MissingArgument, "merge: missing argument <FILES>...");
+    try support.fails(Merge, &.{ "--points=1", "a", "b" }, error.MissingValue, "merge: '--points' takes 2 to 4 values, but was given 1");
+    // Counted over every occurrence.
+    try support.fails(Merge, &.{ "--points=1,2", "--points=3,4,5", "a", "b" }, error.UnexpectedValue, "merge: '--points' takes 2 to 4 values, but was given 5");
+    try support.fails(Merge, &.{ "-ia", "-ib", "-ic", "a", "b" }, error.UnexpectedValue, "merge: '--into' takes at most 2 values, but was given 3");
+    var env = try support.environ(&.{.{ "MERGE_POINTS", "7" }});
+    defer env.deinit();
+    try support.failsWith(Merge, &.{ "a", "b" }, .{ .environ = &env }, error.MissingValue, "merge: '--points' takes 2 to 4 values, but was given 1 in MERGE_POINTS");
+    const Pair = struct {
+        two: []const []const u8 = &.{},
+        pub const spec: ensign.Spec(@This()) = .{ .name = "pair", .options = .{ .two = .{ .positional = true, .least = 2, .most = 2 } } };
+    };
+    _ = try support.parsed(Pair, &.{});
+    try support.fails(Pair, &.{ "a", "b", "c" }, error.UnexpectedArgument, "pair: '[TWO]...' takes 2 values, but was given 3");
+}
+
+test "help says how many values a list takes, and render writes no other number" {
+    var buffer: [1024]u8 = undefined;
+    const page = try support.helpPage(Merge, &.{"--help"}, 80, &buffer);
+    try std.testing.expect(std.mem.find(u8, page, "Where [takes: 2 to 4 values] [env: MERGE_POINTS]") != null);
+    try std.testing.expect(std.mem.find(u8, page, "[takes: at least 2 values]") != null);
+    try std.testing.expect(std.mem.find(u8, page, "[takes: at most 2 values]") != null);
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.expectEqual(3, (try ensign.render(Merge, arena.allocator(), .{ .into = &.{"x"}, .files = &.{ "a", "b" } })).len);
+    try std.testing.expectError(error.Unrepresentable, ensign.render(Merge, arena.allocator(), .{ .files = &.{"a"} }));
+    try std.testing.expectError(error.Unrepresentable, ensign.render(Merge, arena.allocator(), .{ .files = &.{ "a", "b" }, .points = &.{1} }));
+}

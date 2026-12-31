@@ -6,11 +6,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Breaking
+
+- `ensign.Problem` has two new members, `too_few` and `too_many`: a `switch` over it without `else` needs the new prongs.
+
 ### Added
 
 - `ensign.Shared`: options that several commands take, declared once as a struct each has a field of. `prefix` goes before their names, `env_prefix` before their variables, and `section` is their heading. The struct's own relations hold wherever it is held, a command's relations and `ensign.mistake` name its options as `.@"db.host"`, and `ensign.Origins` has its fields.
 - `ensign.Value.aliases` and `ensign.Value.hidden_aliases`: further words read as a value of an enum, the first shown beside it in help and in suggestions.
 - `ensign.Option.ignore_case`: an enum's values are read in any case.
+- `ensign.Option.deprecated` and `ensign.Command.deprecated`: what to use in its place. It is hidden and still read, `ensign.parseOrExit` prints a warning to standard error and goes on, and `ensign.Options(T).warnings` takes each as an `ensign.Warning`.
+- `ensign.Option.details` and `ensign.Spec(T).details`: what `--help`, the manual page and the Markdown reference show and `-h` leaves out, saying so in its last line. `ensign.HelpOptions.brief` writes the page of `-h`.
+- `ensign.Option.hide_default` and `ensign.Option.hide_env`: help does not show the default, or the variable.
+- `ensign.Spec(T).usage`: the usage line in the declaration's own words, or several.
+- `ensign.Spec(T).help_when_empty`: a command given no argument answers with its help. `ensign.Help.asked` is then false, and `ensign.parseOrExit` writes the page to standard error and exits with status 2.
+- `ensign.Option.least` and `ensign.Option.most`: how many values a list takes.
+- `ensign.Option.alone`: an option beside which the command line gives nothing else, as `--list`.
+- `ensign.Spec(T).multicall`: a process started under the name of a subcommand runs that one.
 
 ## [0.6.0] - 2026-12-29
 

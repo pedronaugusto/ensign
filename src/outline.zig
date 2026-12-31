@@ -35,6 +35,8 @@ pub const Row = struct {
     /// The help and the notes after it. A newline in it breaks the line, and
     /// `text.glue` stands for a space no line breaks at.
     description: []const u8,
+    /// What only the long help and the manual say.
+    details: []const u8 = "",
 };
 
 pub const Section = struct {
@@ -154,7 +156,7 @@ fn rows(comptime chain: []const type) []const Row {
     };
     for (info.positionals) |p| {
         if (p.meta.hidden) continue;
-        out = out ++ .{Row{ .kind = .argument, .heading = p.meta.section orelse "Arguments", .term = &.{.{ .mark = .value, .bytes = positional(p) }}, .description = describe(info, p) }};
+        out = out ++ .{Row{ .kind = .argument, .heading = p.meta.section orelse "Arguments", .term = &.{.{ .mark = .value, .bytes = positional(p) }}, .description = describe(info, p), .details = p.meta.details }};
     }
     for (info.options) |o| {
         if (o.meta.hidden) continue;
@@ -196,7 +198,7 @@ fn optionRow(comptime i: model.Info, comptime o: model.Opt, comptime kind: Kind,
     var spelled: []const []const u8 = if (o.short) |c| &.{"-" ++ .{c}} else &.{};
     spelled = spelled ++ .{(if (o.shows_negation) "--[no-]" else "--") ++ o.long};
     for (o.meta.aliases) |alias| spelled = spelled ++ .{"--" ++ alias};
-    return .{ .kind = kind, .heading = heading, .short = o.short != null, .term = names(spelled) ++ valueSpans(o), .description = describe(i, o) };
+    return .{ .kind = kind, .heading = heading, .short = o.short != null, .term = names(spelled) ++ valueSpans(o), .description = describe(i, o), .details = o.meta.details };
 }
 
 fn flagRow(comptime f: spec.Flag, comptime help: []const u8) Row {
@@ -259,16 +261,32 @@ pub fn positional(comptime p: model.Opt) []const u8 {
     return if (p.kind == .list) name ++ "..." else name;
 }
 
-/// An option's help with what else a reader needs: its default, the value it
-/// takes without one, its variable, its possible values, and the options it requires and implies.
+/// How many values a list takes: `2 to 4 values`, `at least 1 value`.
+pub fn bounds(comptime o: model.Opt) []const u8 {
+    const least = o.meta.least;
+    const most = o.meta.most orelse return "at least " ++ counted(least);
+    if (least == 0) return "at most " ++ counted(most);
+    return if (least == most) counted(most) else std.fmt.comptimePrint("{d} to {d} values", .{ least, most });
+}
+
+fn counted(comptime n: usize) []const u8 {
+    return std.fmt.comptimePrint("{d} value{s}", .{ n, if (n == 1) "" else "s" });
+}
+
+/// An option's help with what else a reader needs: its default, how many
+/// values it takes, the value it takes without one, its variable, its possible
+/// values, and the options it requires and implies.
 fn describe(comptime i: model.Info, comptime o: model.Opt) []const u8 {
     var out: []const u8 = o.meta.help;
-    if (defaultText(o)) |d| out = noted(out, "default:", d);
+    if (!o.meta.hide_default) if (defaultText(o)) |d| {
+        out = noted(out, "default:", d);
+    };
+    if (o.meta.least != 0 or o.meta.most != null) out = noted(out, "takes:", bounds(o));
     if (o.bare) {
         const v = i.bareValue(o);
         out = noted(out, "without" ++ text.glue ++ "a" ++ text.glue ++ "value:", one(o.Value, if (o.optional) v.? else v));
     }
-    if (o.meta.env) |name| out = noted(out, "env:", name);
+    if (o.shownEnv()) |name| out = noted(out, "env:", name);
     const choices = o.choices();
     if (choices.len != 0 and o.meta.values.len == 0) {
         var values: []const u8 = "";
@@ -283,6 +301,7 @@ fn describe(comptime i: model.Info, comptime o: model.Opt) []const u8 {
         if (!std.mem.eql(u8, when, "--" ++ o.long)) needs = needs ++ text.glue ++ "when" ++ text.glue ++ when;
         out = noted(out, "requires:", needs);
     };
+    if (o.meta.alone) out = noted(out, "given", "alone");
     const others = rivals(i, o);
     if (others.len != 0) out = noted(out, "conflicts:", others);
     for (i.parts) |part| for (part.specOf().implies) |rule| {
@@ -414,8 +433,23 @@ fn one(comptime V: type, comptime v: V) []const u8 {
     };
 }
 
-/// The words after the command's name on its usage line.
-pub fn usageWords(comptime i: model.Info) []const []const u8 {
+/// The words after the command's name on each of its usage lines: the
+/// declaration's own, or the one it generates.
+pub fn usage(comptime i: model.Info) []const []const []const u8 {
+    @setEvalBranchQuota(text.branch_quota);
+    const own = i.specOf().usage;
+    if (own.len == 0) return &.{usageWords(i)};
+    var out: []const []const []const u8 = &.{};
+    for (own) |line| {
+        var words: []const []const u8 = &.{};
+        var rest = std.mem.tokenizeAny(u8, line, " \n");
+        while (rest.next()) |word| words = words ++ .{word};
+        out = out ++ .{words};
+    }
+    return out;
+}
+
+fn usageWords(comptime i: model.Info) []const []const u8 {
     @setEvalBranchQuota(text.branch_quota);
     var words: []const []const u8 = &.{};
     var optional = model.builtins(i).len != 0 or i.specOf().argument_files != null;

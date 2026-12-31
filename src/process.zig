@@ -5,6 +5,7 @@ const parser = @import("parse.zig");
 const model = @import("model.zig");
 const help = @import("help.zig");
 const Diagnostic = @import("diagnostic.zig").Diagnostic;
+const Warning = @import("diagnostic.zig").Warning;
 const completer = @import("completer.zig");
 const Style = @import("text.zig").Style;
 const tree = @import("complete/tree.zig");
@@ -24,23 +25,58 @@ pub const max_width = 100;
 /// and text values borrow them there; elsewhere they borrow the process's
 /// own. Lists are allocated with `arena` too. When the environment holds
 /// `ENSIGN_COMPLETE`, a completion script is asking: the arguments are the
-/// words typed, and the outcome is `.complete`.
+/// words typed, and the outcome is `.complete`. Where the declaration says
+/// `multicall` and the first argument names a subcommand, that is the one
+/// parsed, as if its name had been typed after the program's.
 pub fn parseArgs(comptime T: type, arena: Allocator, args: std.process.Args, options: parser.Options(T)) ArgsError!parser.Outcome(T) {
     // Never deinitialized: on Windows and WASI the values borrow the
     // iterator's buffer, which lives in `arena`.
     var it = try args.iterateAllocator(arena);
     var with = options;
+    var called: ?[]const u8 = null;
     if (it.next()) |first| {
-        if (with.name == null and model.declared(T).name == null) with.name = programName(first);
+        const started = programName(first);
+        if (with.name == null and model.declared(T).name == null) with.name = started;
+        if (comptime model.declared(T).multicall) called = calledAs(T, started);
     }
     if (options.environ) |environ| if (environ.get(completer.variable)) |asked| {
         var words: std.ArrayList([]const u8) = .empty;
+        if (called) |name| try words.append(arena, name);
         while (it.next()) |arg| try words.append(arena, arg);
         // The request outlives the variable, which answering it removes from the map.
         return .{ .complete = request(T, try arena.dupe(u8, asked), words.items) };
     };
+    if (comptime model.declared(T).multicall) {
+        var after: After = .{ .first = called, .rest = &it };
+        return parser.parseFrom(T, arena, &after, with);
+    }
     return parser.parseFrom(T, arena, &it, with);
 }
+
+/// The name of the subcommand a process started as `started` runs, if one has
+/// it, or an alias of it. File names have no case on Windows.
+fn calledAs(comptime T: type, started: []const u8) ?[]const u8 {
+    const same = if (builtin.target.os.tag == .windows) std.ascii.eqlIgnoreCase else sameBytes;
+    inline for (comptime model.info(T).commands.?.list) |sub| if (!sub.external) {
+        inline for (.{sub.name} ++ sub.aliases) |name| if (same(name, started)) return sub.name;
+    };
+    return null;
+}
+
+fn sameBytes(a: []const u8, b: []const u8) bool {
+    return std.mem.eql(u8, a, b);
+}
+
+/// The process's arguments after a word that stands before them.
+const After = struct {
+    first: ?[]const u8,
+    rest: *std.process.Args.Iterator,
+
+    pub fn next(a: *After) ?[]const u8 {
+        defer a.first = null;
+        return a.first orelse a.rest.next();
+    }
+};
 
 /// The request in `asked`, `<protocol>:<key>`, with `words` the arguments
 /// after the program's name: the words before the cursor, then the one
@@ -68,7 +104,10 @@ pub fn programName(path: []const u8) []const u8 {
 }
 
 /// Parses the process's arguments, or answers for the program: `--help`
-/// and `--version` print to standard output and exit 0, a completion
+/// and `--version` print to standard output and exit 0 (the help of a command
+/// that declares `help_when_empty` and was given nothing goes to standard
+/// error, and exits 2), a deprecated option or subcommand prints a warning to
+/// standard error and goes on, a completion
 /// script's request is answered there too (1 and a message on standard error
 /// when the completer fails), and a mistake prints its message and usage to
 /// standard error and exits 2. Help wraps to the terminal, at most
@@ -79,27 +118,33 @@ pub fn parseOrExit(comptime T: type, init: std.process.Init) T {
 }
 
 /// As `parseOrExit`, with options: a `name` for messages, an `environ` in
-/// place of the process's, or `origins` to fill.
+/// place of the process's, `origins` to fill, or a list for the `warnings`,
+/// which are then the program's to show.
 pub fn parseOrExitWith(comptime T: type, init: std.process.Init, options: parser.Options(T)) T {
     var diagnostic: Diagnostic = .{};
     var with = options;
     if (with.environ == null) with.environ = init.environ_map;
     if (with.io == null) with.io = init.io;
     if (with.diagnostic == null) with.diagnostic = &diagnostic;
+    var warnings: std.ArrayList(Warning) = .empty;
+    if (with.warnings == null) with.warnings = &warnings;
     const outcome = parseArgs(T, init.arena.allocator(), init.minimal.args, with) catch |err| switch (err) {
         error.OutOfMemory => std.process.fatal("out of memory reading the command line", .{}),
         error.Canceled => std.process.exit(1),
         else => exitWith(init, with.diagnostic.?.*),
     };
     switch (outcome) {
-        .parsed => |v| return v,
+        .parsed => |v| {
+            if (warnings.items.len != 0) warn(init, warnings.items);
+            return v;
+        },
         .help => |h| {
             var buffer: [4096]u8 = undefined;
-            var w = stdout(init.io, &buffer);
-            const style = terminalStyle(init.io, .stdout(), init.environ_map) catch std.process.exit(1);
+            var w = if (h.asked) stdout(init.io, &buffer) else stderr(init.io, &buffer);
+            const style = terminalStyle(init.io, if (h.asked) .stdout() else .stderr(), init.environ_map) catch std.process.exit(1);
             h.write(&w.interface, style) catch std.process.exit(1);
             w.interface.flush() catch std.process.exit(1);
-            std.process.exit(0);
+            std.process.exit(if (h.asked) 0 else 2);
         },
         .version => |v| {
             var buffer: [256]u8 = undefined;
@@ -121,6 +166,22 @@ pub fn parseOrExitWith(comptime T: type, init: std.process.Init, options: parser
             std.process.exit(0);
         },
     }
+}
+
+/// Writes `warnings` to standard error, a line each. The arguments parsed, so
+/// a program whose standard error is closed goes on without them.
+fn warn(init: std.process.Init, warnings: []const Warning) void {
+    var buffer: [512]u8 = undefined;
+    var w = stderr(init.io, &buffer);
+    const style = terminalStyle(init.io, .stderr(), init.environ_map) catch std.process.exit(1);
+    writeWarnings(&w.interface, warnings, style) catch |err| switch (err) {
+        error.WriteFailed => {},
+    };
+}
+
+fn writeWarnings(w: *std.Io.Writer, warnings: []const Warning, style: Style) std.Io.Writer.Error!void {
+    for (warnings) |warning| try warning.write(w, style);
+    try w.flush();
 }
 
 /// Prints a mistake as `parseOrExit` prints one, its message and the

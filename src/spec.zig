@@ -35,6 +35,9 @@ pub const Value = struct {
 pub const Option = struct {
     /// One line or a paragraph; help wraps it to the terminal.
     help: []const u8 = "",
+    /// What there is to say beyond `help`: shown under it by `--help` and the
+    /// manual, and left out by `-h`.
+    details: []const u8 = "",
     /// `-x`: an ASCII letter or digit.
     short: ?u8 = null,
     /// The long name; the field name with `_` written `-` when null.
@@ -66,11 +69,30 @@ pub const Option = struct {
     global: bool = false,
     /// Parsed, but absent from help and completions.
     hidden: bool = false,
+    /// What to use in its place, as `use --output`: the option is hidden, still
+    /// read, and a use of it is a warning (`Options.warnings`), which
+    /// `parseOrExit` prints: `'--out' is deprecated: use --output`.
+    deprecated: ?[]const u8 = null,
+    /// It is the whole of what its command is given: a second option, a
+    /// positional or a subcommand beside it on the command line is a
+    /// conflict, and no required group is asked for. For what replaces the
+    /// command's work, as `--list` does.
+    alone: bool = false,
+    /// Help does not show the default.
+    hide_default: bool = false,
+    /// Help, the manual and a missing option's message do not name the
+    /// variable of `env`.
+    hide_env: bool = false,
     /// For a boolean: `--no-<long>` sets it false.
     negatable: bool = true,
     /// For a list: one argument can hold several values, split at this byte.
     /// For an array: one argument holds all of them, with this byte between.
     delimiter: ?u8 = null,
+    /// For a list: the fewest values it takes when it is given at all. A list
+    /// without a default has to be given.
+    least: usize = 0,
+    /// For a list: the most values it takes.
+    most: ?usize = null,
     /// What a shell completes for the value.
     hint: Hint = .none,
     /// The program answers the completion of the value: the script asks it
@@ -117,6 +139,8 @@ pub const Command = struct {
     hidden_aliases: []const []const u8 = &.{},
     /// Selectable, but absent from help and completions.
     hidden: bool = false,
+    /// What to use in its place: as `Option.deprecated`.
+    deprecated: ?[]const u8 = null,
     /// The heading it is listed under in its parent's help; "Commands" when
     /// null. `Spec.groups` orders and explains them.
     section: ?[]const u8 = null,
@@ -187,6 +211,18 @@ pub fn Spec(comptime T: type) type {
         about: []const u8 = "",
         /// Paragraphs below the usage line.
         description: []const u8 = "",
+        /// Paragraphs after the description, which `--help` and the manual
+        /// show and `-h` leaves out.
+        details: []const u8 = "",
+        /// What the usage line says after the command's name, in place of
+        /// what the declaration generates: `[options] <FROM> <TO>`. Several
+        /// are a line each, for a command that is used in several ways.
+        usage: []const []const u8 = &.{},
+        /// Given no argument at all, the command answers with its help, where
+        /// it would go on with every default or name what is missing. Nobody
+        /// asked for it, so `parseOrExit` writes it to standard error and
+        /// exits with status 2.
+        help_when_empty: bool = false,
         /// Each field's spelling, keyed by field name: an `Option`, or a
         /// `Shared` for a struct of options.
         options: Options(T) = .{},
@@ -228,6 +264,10 @@ pub fn Spec(comptime T: type) type {
         /// reach. `.help_command = .{}` calls it `help`. Null, there is none,
         /// and the name is the program's to give.
         help_command: ?Command = null,
+        /// At the root: a process started under the name of one of its
+        /// subcommands, by a link to the program, runs that one: `ls -a` reads
+        /// as `box ls -a`. For `parseArgs` and `parseOrExit`, which see the name.
+        multicall: bool = false,
         /// At the root: `@path` where an option, a command or a positional
         /// stands is replaced by the lines of that file, one argument a line,
         /// with no quotes and no comments. An option's value, an argument
