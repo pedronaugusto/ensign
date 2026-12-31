@@ -13,6 +13,8 @@ const console = @import("console.zig");
 const text = @import("text.zig");
 const Allocator = std.mem.Allocator;
 
+const log = std.log.scoped(.ensign);
+
 /// What `parseArgs` can fail with: parsing, or decoding the arguments.
 pub const ArgsError = parser.Error || std.process.Args.Iterator.InitError;
 
@@ -171,13 +173,14 @@ pub fn parseOrExitWith(comptime T: type, init: std.process.Init, options: parser
 }
 
 /// Writes `warnings` to standard error, a line each. The arguments parsed, so
-/// a program whose standard error is closed goes on without them.
+/// a program whose standard error is closed goes on, and its log says so.
 fn warn(init: std.process.Init, warnings: []const Warning) void {
     var buffer: [512]u8 = undefined;
     var w = stderr(init.io, &buffer);
     const style = terminalStyle(init.io, .stderr(), init.environ_map) catch std.process.exit(1);
     writeWarnings(&w.interface, warnings, style) catch |err| switch (err) {
-        error.WriteFailed => {},
+        // Standard error is closed: only a program's own log function has it.
+        error.WriteFailed => log.warn("{d} warnings about the arguments could not be written", .{warnings.len}),
     };
 }
 

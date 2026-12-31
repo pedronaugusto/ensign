@@ -816,7 +816,7 @@ fn Frame(comptime chain: []const type, comptime names: []const []const u8, compt
             if (!self.owned.isSet(slot(o))) return;
             const n = model.reach(o.path, self.out).len;
             const few = n < o.meta.least;
-            if (!few and n <= o.meta.most orelse n) return;
+            if (!few and n <= (o.meta.most orelse n)) return;
             const err = if (few) error.MissingValue else if (o.positional) error.UnexpectedArgument else error.UnexpectedValue;
             const env = if (!o.positional and self.inherited.isSet(o.index)) o.meta.env else null;
             return st.fail(err, .{ .problem = if (few) .too_few else .too_many, .option = comptime display(o), .expected = comptime outline.bounds(o), .count = n, .env = env });

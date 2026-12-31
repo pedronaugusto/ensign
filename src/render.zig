@@ -271,7 +271,7 @@ fn forced(comptime o: model.Opt, arena: Allocator, out: *std.ArrayList([]const u
 
 /// Whether the list `o` takes `n` values.
 fn within(comptime o: model.Opt, n: usize) bool {
-    return n >= o.meta.least and n <= o.meta.most orelse n;
+    return n >= o.meta.least and n <= (o.meta.most orelse n);
 }
 
 /// What parsing leaves in `o` when nothing gives it; null when it is required.

@@ -504,7 +504,7 @@ fn checkCount(comptime where: []const u8, comptime meta: spec.Option, comptime k
         if (most == 0 or most < meta.least) @compileError("ensign: " ++ where ++ ": .most allows fewer values than one, or than .least");
     }
     if (@TypeOf(default) == @TypeOf(null)) return;
-    if (default.len != 0 and (default.len < meta.least or default.len > meta.most orelse default.len)) @compileError("ensign: " ++ where ++ ": the default holds another number of values than .least and .most allow");
+    if (default.len != 0 and (default.len < meta.least or default.len > (meta.most orelse default.len))) @compileError("ensign: " ++ where ++ ": the default holds another number of values than .least and .most allow");
 }
 
 fn isList(comptime F: type) bool {
