@@ -2,6 +2,7 @@
 //! a `complete` line for each option, subcommand and positional, under the
 //! condition that the line is in that command.
 const std = @import("std");
+const aegis = @import("aegis");
 const tree = @import("tree.zig");
 const spec = @import("../spec.zig");
 const bash = @import("bash.zig");
@@ -303,7 +304,7 @@ fn lines(node: Node, w: *Writer, name: []const u8) Writer.Error!void {
         var key: [24]u8 = undefined;
         switch (p.kind) {
             .file => try w.writeAll(" -F"),
-            else => try argument(w, p.kind, name, node.path, std.mem.print(&key, "#{d}", .{n}) catch unreachable, false), // glint-ignore: Z026 -- a usize in decimal fits 24 bytes
+            else => try argument(w, p.kind, name, node.path, std.mem.print(&key, "#{d}", .{n}) catch aegis.assert.never("24 bytes hold a number sign and a usize"), false),
         }
         try w.writeByte('\n');
     }

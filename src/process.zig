@@ -8,6 +8,7 @@ const Diagnostic = @import("diagnostic.zig").Diagnostic;
 const completer = @import("completer.zig");
 const Style = @import("text.zig").Style;
 const tree = @import("complete/tree.zig");
+const console = @import("console.zig");
 const Allocator = std.mem.Allocator;
 
 /// What `parseArgs` can fail with: parsing, or decoding the arguments.
@@ -125,22 +126,25 @@ pub fn parseOrExitWith(comptime T: type, init: std.process.Init, options: parser
 /// Prints a mistake as `parseOrExit` prints one, its message and the
 /// command's usage to standard error, and exits with status 2: for a mistake
 /// the program found itself, made with `ensign.mistake`. A diagnostic that
-/// names no program is given the process's name.
+/// names no program is given the process's name, or "program" where that
+/// cannot be read for memory.
 pub fn exitWith(init: std.process.Init, d: Diagnostic) noreturn {
     var shown = d;
-    if (shown.program.len == 0) {
-        // glint-ignore: Z026 -- without the memory to read the name the message says "program"
-        if (init.minimal.args.iterateAllocator(init.arena.allocator())) |arguments| {
-            var it = arguments;
-            if (it.next()) |first| shown.program = programName(first);
-        } else |_| {}
-    }
+    if (shown.program.len == 0) shown.program = processName(init) catch |err| switch (err) {
+        error.OutOfMemory => "program",
+    };
     var buffer: [1024]u8 = undefined;
     var w = stderr(init.io, &buffer);
     const style = terminalStyle(init.io, .stderr(), init.environ_map) catch std.process.exit(2);
     shown.write(&w.interface, style) catch std.process.exit(2);
     w.interface.flush() catch std.process.exit(2);
     std.process.exit(2);
+}
+
+/// The name the process was started by; empty where it was given none.
+fn processName(init: std.process.Init) error{OutOfMemory}![]const u8 {
+    var arguments = try init.minimal.args.iterateAllocator(init.arena.allocator());
+    return if (arguments.next()) |first| programName(first) else "";
 }
 
 /// Standard output, written as the stream it is: each write goes where the
@@ -186,24 +190,23 @@ fn colors(io: std.Io, file: std.Io.File, environ: ?*const std.process.Environ.Ma
 }
 
 /// The columns of the terminal `file` writes to: `COLUMNS` when the
-/// environment sets it, else what the terminal reports. Null when `file`
+/// environment sets it to a number from 1 to 65535, else what the terminal
+/// reports. Null when `file`
 /// is no terminal. A cancel that lands while the terminal is asked is
 /// `Canceled`, never taken for no terminal.
 pub fn terminalWidth(io: std.Io, file: std.Io.File, environ: ?*const std.process.Environ.Map) std.Io.Cancelable!?u16 {
     if (environ) |map| if (map.get("COLUMNS")) |columns| {
-        // glint-ignore: Z026 -- a COLUMNS that is no width is not taken: the terminal is asked below
-        if (std.fmt.parseInt(u16, columns, 10)) |n| {
-            if (n > 0) return n;
-        } else |_| {}
+        const width = std.fmt.parseInt(u16, columns, 10) catch |err| switch (err) {
+            // As 0 is, no width: the terminal is asked.
+            error.InvalidCharacter, error.Overflow => 0,
+        };
+        if (width > 0) return width;
     };
     const tty = try file.isTty(io);
     if (!tty) return null;
     if (builtin.target.os.tag == .windows) {
-        // glint-ignore: P007 -- the console's width: std reads it on Windows only through this request, as POSIX's through IOCGWINSZ below
-        var get = std.os.windows.CONSOLE.USER_IO.GET_SCREEN_BUFFER_INFO;
-        const status = try get.operate(io, file);
-        if (status != .SUCCESS or get.Data.dwWindowSize.X <= 0) return null;
-        return @intCast(get.Data.dwWindowSize.X);
+        const columns = try console.columns(io, file) orelse return null;
+        return if (columns > 0) @intCast(columns) else null;
     } else if (@hasDecl(std.posix, "T") and std.posix.T != void and @hasDecl(std.posix.T, "IOCGWINSZ")) {
         var size: std.posix.winsize = .{ .row = 0, .col = 0, .xpixel = 0, .ypixel = 0 };
         const result = try io.operate(.{ .device_io_control = .{ .file = file, .code = std.posix.T.IOCGWINSZ, .arg = &size } });
@@ -240,6 +243,13 @@ test "colours are for a terminal that reads them, and off under NO_COLOR" {
     defer environ.deinit();
     try environ.put("COLUMNS", "72");
     try std.testing.expectEqual(Style{ .width = 72, .color = true }, try terminalStyle(io, .stdout(), &environ));
+    // What is no width leaves the question to the terminal.
+    const asked = try terminalWidth(io, .stdout(), null);
+    for ([_][]const u8{ "", "0", "wide", "65536" }) |none| {
+        try environ.put("COLUMNS", none);
+        try std.testing.expectEqual(asked, try terminalWidth(io, .stdout(), &environ));
+    }
+    try environ.put("COLUMNS", "72");
     // Set to nothing, it asks for nothing.
     try environ.put("NO_COLOR", "");
     try std.testing.expect((try terminalStyle(io, .stdout(), &environ)).color);

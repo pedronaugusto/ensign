@@ -19,6 +19,7 @@ pub const layers: []const gantry.rules.Layer = &.{
     .{ .name = "completion scripts", .patterns = &.{"src/complete/bash.zig"} },
     .{ .name = "completion scripts on bash's lookups", .patterns = &.{ "src/complete/zsh.zig", "src/complete/fish.zig", "src/complete/powershell.zig", "src/complete/elvish.zig", "src/complete/nushell.zig" } },
     .{ .name = "completion", .patterns = &.{"src/complete.zig"} },
+    .{ .name = "console", .patterns = &.{"src/console.zig"} },
     .{ .name = "process", .patterns = &.{"src/process.zig"} },
     .{ .name = "public", .patterns = &.{"src/ensign.zig"} },
 };
