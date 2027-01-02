@@ -6,9 +6,20 @@ from that declaration at compile time, with no registration at run time.
 
 ## Install
 
-Requires Zig 0.17.1. Fetch with
-`zig fetch --save "git+https://github.com/pedronaugusto/ensign#v0.7.0"`, then
-obtain the `ensign` module through `b.dependency` and add it to your
+Requires Zig 0.17.1. Fetch with [bay](https://github.com/pedronaugusto/bay), which
+pins the newest release:
+
+```sh
+bay add https://github.com/pedronaugusto/ensign
+```
+
+Without bay:
+
+```sh
+zig fetch --save "git+https://github.com/pedronaugusto/ensign#v0.7.0"
+```
+
+Then obtain the `ensign` module through `b.dependency` and add it to your
 executable's imports. ensign depends on
 [xenoglyph](https://github.com/pedronaugusto/xenoglyph), for the columns text
 takes in a terminal, and [aegis](https://github.com/pedronaugusto/aegis), whose
