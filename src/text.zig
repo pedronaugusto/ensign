@@ -123,12 +123,21 @@ pub fn close(typed: []const u8, known: []const u8) ?usize {
     return d;
 }
 
-/// The nearest of `candidates` to `typed`, the first on a tie.
+/// The word nearest to a mistyped one, by the distance ensign's own suggestions
+/// take: for names no declaration holds, as the steps of a build or the files
+/// of a folder. `consider` each, then read `best`.
 pub const Nearest = struct {
+    /// What was typed.
     typed: []const u8,
+    /// The nearest considered so far, the first of two as near; null while none
+    /// is near enough to suggest. It is the candidate's own memory.
     best: ?[]const u8 = null,
+    /// How many edits `best` is from `typed`.
     cost: usize = std.math.maxInt(usize),
 
+    /// Takes `candidate` where it is nearer than `best`. One that differs in
+    /// more than a third of the longer word, equals what was typed, or is
+    /// longer than `max_compared` bytes is passed over.
     pub fn consider(n: *Nearest, candidate: []const u8) void {
         const d = close(n.typed, candidate) orelse return;
         if (d < n.cost) {
@@ -287,6 +296,18 @@ test "distance" {
     try std.testing.expectEqual(@as(?usize, 0), distance("same", "same"));
     try std.testing.expectEqual(@as(?usize, null), close("x", "y"));
     try std.testing.expectEqual(@as(?usize, 1), close("colr", "color"));
+}
+
+test "the nearest word is the first of the nearest, and none where none is near" {
+    var nearest: Nearest = .{ .typed = "instal" };
+    for ([_][]const u8{ "remove", "test" }) |word| nearest.consider(word);
+    try std.testing.expectEqual(null, nearest.best);
+    for ([_][]const u8{ "instead", "install", "instals", "instal" }) |word| nearest.consider(word);
+    try std.testing.expectEqualStrings("install", nearest.best.?);
+    try std.testing.expectEqual(1, nearest.cost);
+    nearest = .{ .typed = "x" };
+    nearest.consider("y");
+    try std.testing.expectEqual(null, nearest.best);
 }
 
 test "width is the columns a terminal gives" {

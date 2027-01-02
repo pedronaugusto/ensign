@@ -536,6 +536,7 @@ UTF-8 as `\xNN`.
 | `Warning` | A deprecated option or subcommand that was used: `writeMessage` writes one line, `write` ends it |
 | `mistake(T, value, C, Mistake(C))` | The diagnostic of a mistake the program found in the arguments of the command `C`: an `invalid` value, a `missing` field, one that `needs` another, a `conflict`, or `other` words, which is all there is for a command without fields |
 | `exitWith(init, diagnostic)` | Prints a diagnostic as `parseOrExit` does, and exits with status 2 |
+| `Nearest` | The nearest of the words given to `consider` to the one `typed`, as `best`, for names no declaration holds; null where none is near enough to suggest |
 | `free(T, gpa, value)` | Releases the lists `parse` allocated |
 | `writeHelp(T, writer, options)` | Writes the help of the command at `options.command`, under the program's `name`, in a `style`, and `brief` as `-h` prints it |
 | `Style`, `terminalStyle(io, file, environ)` | The `width` help is wrapped to and whether it has `color`; what the terminal a file writes to, `NO_COLOR` and `TERM` ask for |

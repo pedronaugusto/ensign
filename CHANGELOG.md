@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `ensign.Nearest`: the word nearest to a mistyped one, for names a program knows only as it runs, by the distance ensign's own suggestions take.
+
 ## [0.7.0] - 2026-12-31
 
 ### Breaking

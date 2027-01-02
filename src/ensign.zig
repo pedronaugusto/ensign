@@ -37,6 +37,7 @@ pub const Outcome = parser.Outcome;
 pub const Help = parser.Help;
 pub const Version = parser.Version;
 pub const Style = @import("text.zig").Style;
+pub const Nearest = @import("text.zig").Nearest;
 pub const HelpOptions = help.HelpOptions;
 pub const HelpError = help.HelpError;
 pub const writeHelp = help.write;
