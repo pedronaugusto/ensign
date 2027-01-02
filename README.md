@@ -16,7 +16,7 @@ bay add https://github.com/pedronaugusto/ensign
 Without bay:
 
 ```sh
-zig fetch --save "git+https://github.com/pedronaugusto/ensign#v0.7.0"
+zig fetch --save "git+https://github.com/pedronaugusto/ensign#v0.7.1"
 ```
 
 Then obtain the `ensign` module through `b.dependency` and add it to your
